@@ -1094,7 +1094,8 @@ export interface WidgetLayerCommon extends LayerCommon {
   themeOverrides?: ThemeColors;
   /**
    * Print renders (PDF export): `card` (default) shows a static card — the export can add a QR code that opens the
-   * panel in the online reader; `hide` leaves the widget out.
+   * panel in the online reader (a scroll text prints its text laid out in its box, shrunk to fit); `hide` leaves the
+   * widget out.
    */
   print?: WidgetPrint;
 }
@@ -1150,13 +1151,24 @@ export interface VideoPlayerLayer extends WidgetLayerCommon {
 }
 
 export type ScrollTextFormat = 'plain' | 'markdown';
+/**
+ * `box` (default): the text scrolls inside the widget box at the widget text size. `reading` (since 1.16): a page
+ * of text — book-size type that follows the page format, at most ~70 characters per line, two columns when the box
+ * is landscape and two columns fit (a `---` line starts the second column), otherwise one centred column.
+ */
+export type ScrollTextLayout = 'box' | 'reading';
 
 /** A box with longer text that scrolls inside its bounds. */
 export interface ScrollTextLayer extends WidgetLayerCommon {
   kind: 'scrollText';
   text: LocalizedString;
-  /** `markdown` = safe subset (headings, paragraphs, bold/italic, lists, links, inline code); no raw HTML. Default `plain`. */
+  /**
+   * `markdown` = safe subset (headings, paragraphs, bold/italic, lists, links, inline code, and since 1.16 a `---`
+   * thematic break: column break in the reading layout's two columns, else a divider); no raw HTML. Default `plain`.
+   */
   format?: ScrollTextFormat;
+  /** Default `box`; `reading` lays the text out as a page (since 1.16). */
+  layout?: ScrollTextLayout;
   /** Name of a preset in settings.typography.textStyles. */
   styleRef?: Identifier;
   style?: TextLayerStyle;
