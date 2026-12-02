@@ -313,6 +313,27 @@ export interface Character {
   balloonConfig?: BalloonConfigOverride;
 }
 
+/**
+ * One entry of the work's source list (top-level `sources`, since 1.17.0): a book, article, website, film,
+ * interview … that panel footnotes cite by id (`PanelFootnote.sourceId`), each citation with its own place in the
+ * source (`PanelFootnote.locator`).
+ */
+export interface Source {
+  /** Unique within the work's source list. */
+  id: Identifier;
+  /**
+   * Short form, e.g. `Author 2024` (1–80 characters, not localized): the label authoring tools show and the citation
+   * printed notes use (the full citation is printed once in the source list).
+   */
+  name?: string;
+  /** The full citation per language, in the scroll-text Markdown subset. Translating it is optional. */
+  citation: LocalizedString;
+  /** Link to the source; `http` or `https` only. */
+  url?: Uri;
+  /** Extension properties (x-*). */
+  [key: `x-${string}`]: unknown;
+}
+
 export interface Meta {
   id: Identifier;
   title: LocalizedString;
@@ -675,6 +696,11 @@ export interface UIDefaults {
   videoStartModeDefault?: VideoStartMode;
   /** Work-level default for VideoLayer `muted`, used when a layer does not specify its own. @default true */
   videoMutedDefault?: boolean;
+  /**
+   * Initial state of the reader's footnote toggle (schema 1.17+): whether the numbered marks of `Panel.footnotes`
+   * are shown on the panels. Off, the notes stay reachable through the reader's notes overview. @default true
+   */
+  footnotesDefault?: boolean;
 }
 
 export interface PreloadSettings {
@@ -1516,6 +1542,48 @@ export interface PanelVariant {
 }
 
 // ---------------------------------------------------------------------------
+// Panel footnotes (1.17.0)
+// ---------------------------------------------------------------------------
+
+/** `note`: an explanation or aside. `source`: where a fact, a quote or a picture comes from. */
+export type PanelFootnoteKind = 'note' | 'source';
+
+/**
+ * A footnote or source reference of a panel (schema `$defs/PanelFootnote`, since 1.17.0), in one of three shapes:
+ * - a note: `text`;
+ * - a free-text source: `kind: 'source'` and `text` (the citation);
+ * - a listed source: `sourceId` (an entry of the top-level `sources`), optional `locator` (the place in the source)
+ *   and optional `text` (a remark after the citation).
+ *
+ * Every shape may carry a `url` (http/https); a listed source without one uses the source's. At least `text` or
+ * `sourceId` is required; `locator` requires `sourceId`.
+ *
+ * Readers see a small numbered mark: on the speech bubble `bubbleId` while it is shown, else at `anchor`, else in
+ * the panel corner. Numbers are derived (never stored) and run through the chapter in the reading order of the page
+ * format being shown or printed — see `Panel.footnotes`.
+ */
+export interface PanelFootnote {
+  /** Unique within the panel. */
+  id: Identifier;
+  /** Default `note`; a footnote with a `sourceId` is a source whatever `kind` says. */
+  kind?: PanelFootnoteKind;
+  /** The note, the free-text citation, or the remark after a listed source — scroll-text Markdown subset. */
+  text?: LocalizedString;
+  /** Link for the footnote; `http` or `https` only. */
+  url?: Uri;
+  /** Id of the cited entry in the work's `sources`. */
+  sourceId?: Identifier;
+  /** Where in the cited source, per language ('p. 45', 'S. 45'). Only with `sourceId`. */
+  locator?: LocalizedString;
+  /** A speech bubble of the same panel the mark sits on (and follows); while it is not shown the mark falls back. */
+  bubbleId?: Identifier;
+  /** Point of the mark in the panel box, [x, y] normalized 0–1 (like hotspot shapes). */
+  anchor?: NormalizedPoint;
+  /** Extension properties (x-*). */
+  [key: `x-${string}`]: unknown;
+}
+
+// ---------------------------------------------------------------------------
 // Panel
 // ---------------------------------------------------------------------------
 
@@ -1540,6 +1608,14 @@ export interface Panel {
   age_rating_override?: string;
   /** This panel's border: fields set here override the work's `settings.typography.panel_border_style`. Since 1.14.0. */
   border?: PanelBorder;
+  /**
+   * Footnotes and source references (since 1.17.0), at most 20, in order. Numbers run through the chapter starting
+   * at 1: the chapter's pages of the page format shown or printed in order, on each page its panels in
+   * `readingOrder`, then the panels on no page of that format in `chapter.panels` order; a panel counts once, its
+   * footnotes in array order. Language, reading path and variants never change a number. A withheld panel (paywall,
+   * `x-locked`) may carry `x-footnote-count` instead. Variants do not replace footnotes.
+   */
+  footnotes?: PanelFootnote[];
   variants?: PanelVariant[];
   preloadHints?: Identifier[];
   memoryBudgetHint?: number;
@@ -1715,7 +1791,9 @@ export type TrackingEvent =
   /** Since 1.10.0: an audio or video player widget started playback. */
   | 'widgetPlay'
   /** Since 1.10.0: a video modal or iframe widget was shown. */
-  | 'widgetOpen';
+  | 'widgetOpen'
+  /** Since 1.17.0: a reader opened a panel footnote. */
+  | 'footnoteOpen';
 
 export interface TrackingConsent {
   required?: boolean;
@@ -1748,6 +1826,8 @@ export interface UIControls {
   showVoicesToggle?: boolean;
   showToc?: boolean;
   showThumbnails?: boolean;
+  /** Show the reader's footnote toggle (schema 1.17+); players show it only for works with footnotes. @default true */
+  showFootnotesToggle?: boolean;
 }
 
 /** Colour tokens of the reader-facing widgets (schema 1.10+). Every key is optional. */
@@ -1825,6 +1905,8 @@ export interface PanelwaveManifest {
   ui?: UISettings;
   /** Since schema 1.15: canonical address, the author's terms, checkout, editions. */
   distribution?: Distribution;
+  /** Since schema 1.17: the work's source list, cited from `Panel.footnotes`, in bibliography order. */
+  sources?: Source[];
   /** Since schema 1.5: translation workflow state (authoring metadata). */
   localization?: Localization;
   /** Extension properties (x-*) */
