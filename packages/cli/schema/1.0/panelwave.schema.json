@@ -1,7 +1,7 @@
 {
    "$schema":"https://json-schema.org/draft/2020-12/schema",
    "$id":"https://panelwave.org/schema/1.0/panelwave.schema.json",
-   "title":"PanelWave Manifest 1.16.0",
+   "title":"PanelWave Manifest 1.17.0",
    "type":"object",
    "additionalProperties":false,
    "required":[
@@ -4402,7 +4402,7 @@
                "minimum":0,
                "maximum":20,
                "default":2,
-               "description":"Balloon border stroke width in pixels"
+               "description":"Balloon border stroke width in pixels; 0 draws no line (same as strokeStyle 'none')"
             },
             "strokeColor":{
                "type":"string",
@@ -4421,6 +4421,33 @@
                "pattern":"^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$",
                "default":"#000000",
                "description":"Lettering color (CSS hex), e.g. amber on-screen text on a dark fill. Added in 1.7.0."
+            },
+            "strokeStyle":{
+               "type":"string",
+               "enum":[
+                  "solid",
+                  "dashed",
+                  "dotted",
+                  "brush",
+                  "rough",
+                  "none"
+               ],
+               "default":"solid",
+               "description":"How the outline is inked, independent of balloonType: every style works with every type. 'brush': a line of varying width, like a brush or a broad nib. 'rough': a hand-drawn, slightly uneven line; the fill follows it. 'dotted': dots of the line width. 'none': no line. A 'whisper' balloon breaks the line of any style into dashes. Brush and rough lines are seeded by the bubble id, so every renderer draws the same line. Added in 1.17.0."
+            },
+            "fillFade":{
+               "type":"number",
+               "minimum":0,
+               "maximum":40,
+               "default":0,
+               "description":"Width in px of a soft edge: the fill fades into the artwork across this band, half inside and half outside the outline (one Gaussian blur, sigma = fillFade / 4). Cut edges of Panel Top captions stay crisp. 0 = crisp edge. Added in 1.17.0."
+            },
+            "fillOpacity":{
+               "type":"number",
+               "minimum":0,
+               "maximum":1,
+               "default":1,
+               "description":"Opacity of the fill; line and lettering stay opaque. Added in 1.17.0."
             },
             "tail":{
                "$ref":"#/$defs/TailConfig",
@@ -4500,6 +4527,30 @@
             "textColor":{
                "type":"string",
                "pattern":"^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$"
+            },
+            "strokeStyle":{
+               "type":"string",
+               "enum":[
+                  "solid",
+                  "dashed",
+                  "dotted",
+                  "brush",
+                  "rough",
+                  "none"
+               ],
+               "description":"Overrides BalloonConfig.strokeStyle for this character/bubble. Added in 1.17.0."
+            },
+            "fillFade":{
+               "type":"number",
+               "minimum":0,
+               "maximum":40,
+               "description":"Overrides BalloonConfig.fillFade. Added in 1.17.0."
+            },
+            "fillOpacity":{
+               "type":"number",
+               "minimum":0,
+               "maximum":1,
+               "description":"Overrides BalloonConfig.fillOpacity. Added in 1.17.0."
             },
             "tail":{
                "type":"object",
