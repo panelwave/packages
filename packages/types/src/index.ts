@@ -395,6 +395,8 @@ export interface AssetBase {
   pluginsBase?: Uri;
   /** Base URL for `file` assets (schema 1.10+). */
   filesBase?: Uri;
+  /** Base URL for `font` assets (schema 1.17+). */
+  fontsBase?: Uri;
 }
 
 export interface AssetCommon {
@@ -540,6 +542,29 @@ export interface AssetCatalogItemFile extends AssetCommon {
   variants: FileVariant[];
 }
 
+/** A web-font file of a `font` catalog item (schema 1.17+). */
+export interface FontVariant {
+  /** Relative values resolve against `assets.base.fontsBase`, then `mediaBase`, then the manifest URL. */
+  src: string;
+  /** Default `woff2`. */
+  format?: 'woff2' | 'woff';
+  sizeBytes?: number;
+  sha256?: string;
+}
+
+/**
+ * A web font the work uses (schema 1.17+). Players register it under `family`
+ * (normal weight, upright) unless the host page declares that family, and
+ * may load the file on first use. Font fields name it by family, with a
+ * fallback: `"'Kalam', 'Comic Neue', sans-serif"`.
+ */
+export interface AssetCatalogItemFont extends AssetCommon {
+  category: 'font';
+  /** Letters, digits, space, `.`, `_`, `-` (no quotes or commas), max 64; unique per manifest ignoring case. */
+  family: string;
+  variants: FontVariant[];
+}
+
 export type AssetCatalogItem =
   | AssetCatalogItemImage
   | AssetCatalogItemAudio
@@ -548,7 +573,8 @@ export type AssetCatalogItem =
   | AssetCatalogItemVector
   | AssetCatalogItemJson
   | AssetCatalogItemPluginPayload
-  | AssetCatalogItemFile;
+  | AssetCatalogItemFile
+  | AssetCatalogItemFont;
 
 /** Since schema 1.5: authoring asset-library folder (tree via parentId). */
 export interface AssetFolder {
