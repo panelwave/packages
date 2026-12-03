@@ -1,7 +1,7 @@
 {
    "$schema":"https://json-schema.org/draft/2020-12/schema",
    "$id":"https://panelwave.org/schema/1.0/panelwave.schema.json",
-   "title":"PanelWave Manifest 1.16.0",
+   "title":"PanelWave Manifest 1.17.0",
    "type":"object",
    "additionalProperties":false,
    "required":[
@@ -50,6 +50,14 @@
       },
       "distribution":{
          "$ref":"#/$defs/Distribution"
+      },
+      "sources":{
+         "type":"array",
+         "description":"The work's source list (1.17.0+): sources written once and cited from panel footnotes (PanelFootnote.sourceId), in the order a printed bibliography lists them. Ids are unique within the list. Players list them under 'Sources' in the reader's notes overview; print exports print them after the notes.",
+         "items":{
+            "$ref":"#/$defs/Source"
+         },
+         "uniqueItems":true
       }
    },
    "patternProperties":{
@@ -1000,6 +1008,42 @@
          "patternProperties":{
             "^x-":{
                "description":"Channel- and gateway-specific data"
+            }
+         }
+      },
+      "Source":{
+         "title":"Source",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"One entry of the work's source list (1.17.0+): a book, article, website, film, interview … that panel footnotes cite by id (PanelFootnote.sourceId), each citation with its own place in the source (PanelFootnote.locator).",
+         "required":[
+            "id",
+            "citation"
+         ],
+         "properties":{
+            "id":{
+               "$ref":"#/$defs/Identifier",
+               "description":"Unique within the work's source list; PanelFootnote.sourceId refers to it."
+            },
+            "name":{
+               "type":"string",
+               "minLength":1,
+               "maxLength":80,
+               "description":"Short form of the source, e.g. 'Author 2024': the label authoring tools show, and the citation printed notes use (the full citation is printed once in the source list). Not localized. Without it, notes print the full citation."
+            },
+            "citation":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"The full citation as readers see it, per language, in the Markdown subset of ScrollTextLayer (format 'markdown'): e.g. 'A. Author: *Title of the book*. Publisher, 2024.'. A language without a citation falls back like any LocalizedString; translating a citation is optional."
+            },
+            "url":{
+               "$ref":"#/$defs/Uri",
+               "pattern":"^[Hh][Tt][Tt][Pp][Ss]?://",
+               "description":"Link to the source (http or https). Players open it in a new tab."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
             }
          }
       },
@@ -2001,6 +2045,11 @@
                      "type":"boolean",
                      "default":true,
                      "description":"Work-level default for VideoLayer `muted` (schema 1.1+), used when a layer does not specify its own `muted`. Cascades work default -> per-layer override."
+                  },
+                  "footnotesDefault":{
+                     "type":"boolean",
+                     "default":true,
+                     "description":"Initial state of the reader's footnote toggle (schema 1.17+): whether the numbered marks of Panel.footnotes are shown on the panels. Off, the notes stay reachable through the reader's notes overview. A reader's own choice wins once made."
                   }
                }
             },
@@ -2946,6 +2995,15 @@
                "$ref":"#/$defs/PanelBorderStyle",
                "description":"This panel's border (1.14.0+): each field set here overrides the work's settings.typography.panel_border_style; fields left out inherit it. thickness 0 or style 'none' = no border for this panel."
             },
+            "footnotes":{
+               "type":"array",
+               "maxItems":20,
+               "description":"Footnotes and source references of this panel (1.17.0+), in their order. Readers see each one as a small numbered mark on the panel and open it with a click or tap. Numbers are derived, never stored, and run through the chapter starting at 1: the chapter's pages of the page format being shown or printed (Page.layout.format) in order, on each page its panels in readingOrder; then the chapter's panels that are on no page of that format, in the order of chapter.panels. A panel counts once (where it first appears), its footnotes in array order. Numbers depend neither on the language, nor on the reader's path, nor on variants. A panel whose content was withheld (e.g. behind a paywall, marked x-locked) may carry an integer x-footnote-count instead of its footnotes; numbering counts that many. Footnotes belong to the panel: variants do not replace them (PanelPartial has no footnotes).",
+               "items":{
+                  "$ref":"#/$defs/PanelFootnote"
+               },
+               "uniqueItems":true
+            },
             "variants":{
                "type":"array",
                "description":"Conditional content variants, evaluated in order — the first whose `when` matches applies (base panel when none match).",
@@ -3005,6 +3063,74 @@
                "minimum":0,
                "maximum":200,
                "description":"Corner radius in frame px (1.14.0+); rounds the line and clips the artwork's corners, also when the panel has no line. Default 0."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "PanelFootnote":{
+         "title":"Panel Footnote",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"A footnote or source reference of a panel (1.17.0+), in one of three shapes. A note: text (an explanation, a translator's note, an aside). A free-text source: kind 'source' and text, the text being the citation. A listed source: sourceId names an entry of the work's source list; readers see that source's citation followed by the locator, then text as a remark. Any shape may carry a url; for a listed source without one, the source's url applies. Where the mark sits: on the speech bubble bubbleId while that bubble is shown; else at anchor; else in a corner of the panel (bottom-right, bottom-left in right-to-left works). A bubbleId or sourceId without a match is ignored; a footnote left with neither text nor a known source is not shown, and its number stays taken.",
+         "required":[
+            "id"
+         ],
+         "anyOf":[
+            {
+               "required":[
+                  "text"
+               ]
+            },
+            {
+               "required":[
+                  "sourceId"
+               ]
+            }
+         ],
+         "dependentRequired":{
+            "locator":[
+               "sourceId"
+            ]
+         },
+         "properties":{
+            "id":{
+               "$ref":"#/$defs/Identifier",
+               "description":"Unique within the panel."
+            },
+            "kind":{
+               "type":"string",
+               "enum":["note", "source"],
+               "default":"note",
+               "description":"note: an explanation or aside. source: where a fact, a quote or a picture comes from. A footnote with a sourceId is a source whatever kind says."
+            },
+            "text":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"The note, the free-text citation, or the remark that follows a listed source's citation — per language, in the Markdown subset of ScrollTextLayer (format 'markdown': bold, italic, lists, links to http(s) and mailto; no raw HTML)."
+            },
+            "url":{
+               "$ref":"#/$defs/Uri",
+               "pattern":"^[Hh][Tt][Tt][Pp][Ss]?://",
+               "description":"A link for the footnote (http or https). Players open it in a new tab."
+            },
+            "sourceId":{
+               "$ref":"#/$defs/Identifier",
+               "description":"Id of the cited entry in the work's source list (top-level sources)."
+            },
+            "locator":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"Where in the cited source, per language: 'p. 45', 'S. 45', 'ch. 3', '00:12:30'. Only with sourceId."
+            },
+            "bubbleId":{
+               "$ref":"#/$defs/Identifier",
+               "description":"A speech bubble of the same panel: the mark sits on that bubble and follows it (position, growth per language, showAtMs, the reader's speech toggle). While the bubble is not shown, the mark falls back to anchor, else the corner."
+            },
+            "anchor":{
+               "$ref":"#/$defs/NormalizedPoint",
+               "description":"Point of the mark in the panel box, [x, y] normalized 0–1 like hotspot and speech bubble shapes. Players keep it inside the part of the panel that is visible."
             }
          },
          "patternProperties":{
@@ -5506,7 +5632,8 @@
                      "videoLoop",
                      "download",
                      "widgetPlay",
-                     "widgetOpen"
+                     "widgetOpen",
+                     "footnoteOpen"
                   ]
                },
                "uniqueItems":true
@@ -5570,6 +5697,11 @@
                   "showThumbnails":{
                      "type":"boolean",
                      "default":true
+                  },
+                  "showFootnotesToggle":{
+                     "type":"boolean",
+                     "default":true,
+                     "description":"Show the reader's footnote toggle (schema 1.17+), which hides or shows the footnote marks on the panels. Players show it only for works with footnotes."
                   }
                }
             }
