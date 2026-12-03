@@ -137,7 +137,7 @@ export type PublicationType = 'serialized' | 'one_shot' | 'anthology' | 'web_ori
 export type ReleaseKind = 'issue' | 'chapter' | 'episode' | 'volume' | 'graphic_novel' | 'collected_edition' | 'one_shot' | 'special' | 'anthology' | 'other';
 export type RatingCode = 'E' | 'T' | 'M' | 'A';
 export type AiLevel = 'none' | 'assisted' | 'generated_edited' | 'generated';
-export type AiArea = 'script' | 'lineArt' | 'colouring' | 'lettering' | 'cover' | 'translation' | 'voices' | 'music' | 'animation';
+export type AiArea = 'script' | 'lineArt' | 'colouring' | 'lettering' | 'cover' | 'translation' | 'voices' | 'music' | 'animation' | 'sound';
 export type WorkFeature = 'branching' | 'variables' | 'hotspots' | 'audio' | 'voice' | 'video' | 'animation' | 'widgets';
 export type LicenseCode = 'all_rights_reserved' | 'cc_by' | 'cc_by_sa' | 'cc_by_nd' | 'cc_by_nc' | 'cc_by_nc_sa' | 'cc_by_nc_nd' | 'cc0' | 'public_domain' | 'custom';
 
@@ -431,6 +431,27 @@ export interface AssetCommon {
   tags?: string[];
   /** Since schema 1.5: ids of `Assets.folders` entries this asset is filed under (n:m). */
   folderIds?: Identifier[];
+  /** Where the file comes from and under which licence (schema 1.18+). */
+  attribution?: AssetAttribution;
+}
+
+/**
+ * Origin and licence of an asset (schema 1.18+), typically a sound taken from
+ * a library. When `required` is true (e.g. CC BY) a consumer that plays or
+ * distributes the asset must make the credit reachable for its audience.
+ */
+export interface AssetAttribution {
+  title?: string;
+  author?: string;
+  /** Address of the original. */
+  source?: Uri;
+  /** Licence identifier, SPDX where one exists: `CC0-1.0`, `CC-BY-4.0`, `CC-BY-3.0`. */
+  license?: string;
+  licenseUrl?: Uri;
+  /** What was changed against the original, e.g. "converted and normalised". */
+  changes?: string;
+  /** true: the licence demands this credit. @default false */
+  required?: boolean;
 }
 
 export interface ImageVariant {
@@ -726,6 +747,15 @@ export interface TypographySettings {
    * work balloon_config -> character balloonConfig -> preset -> inline balloonConfig.
    */
   balloonPresets?: Record<string, BalloonConfigOverride>;
+  /** The work's base style for sound effects (schema 1.18+): what all of them share. */
+  sfx_style?: SfxStyle;
+  /**
+   * The work's named sound-effect styles (schema 1.18+), referenced by
+   * SfxLayer.styleRef. A name says what kind of sound it is (built in: impact,
+   * sharp, whoosh, rumble, soft, voice, electric, eerie). Cascade:
+   * format default -> sfx_style -> sfxStyles[styleRef] -> the layer's style.
+   */
+  sfxStyles?: Record<string, SfxStyleOverride>;
 }
 
 export interface UIDefaults {
@@ -1054,6 +1084,10 @@ export interface LayerCommon {
   height?: number;
   scaleX?: number;
   scaleY?: number;
+  /**
+   * Static rotation in degrees, clockwise, about the centre of the layer's box.
+   * A keyframed `transform.rotation` adds to it (players before the 1.18 release ignored it).
+   */
   rotation?: number;
   /** Editor state: layer locked from selection/edits. */
   locked?: boolean;
@@ -1139,6 +1173,104 @@ export interface TextLayer extends LayerCommon {
   /** Name of a reusable preset in settings.typography.textStyles (schema 1.3+). */
   styleRef?: Identifier;
   style?: TextLayerStyle;
+}
+
+// ---------------------------------------------------------------------------
+// Sound effects (schema 1.18+)
+// ---------------------------------------------------------------------------
+
+/** The built-in style names of an SFX style sheet: what kind of sound it is. */
+export type SfxStyleName = 'impact' | 'sharp' | 'whoosh' | 'rumble' | 'soft' | 'voice' | 'electric' | 'eerie';
+
+/**
+ * How a sound effect is lettered (schema 1.18+). Every field is optional: an
+ * absent field inherits from the level above, the format defaults apply last.
+ * All lengths are in em — 1 = the letter size that fitting the lettering to
+ * its box produces.
+ */
+export interface SfxStyle {
+  /** CSS font-family list. @default "'Bangers', 'Comic Neue', sans-serif" */
+  fontFamily?: string;
+  /** Letter the text in capitals. @default true */
+  uppercase?: boolean;
+  /** Extra space between letters, em (−0.2 … 1). @default 0 */
+  letterSpacing?: number;
+  /** Line distance for explicit line breaks (0.6 … 2). @default 0.9 */
+  lineHeight?: number;
+  /** `vertical` stacks the letters top to bottom, lines right to left. @default 'horizontal' */
+  writingMode?: 'horizontal' | 'vertical';
+  /** Fill colour. @default '#FFD400' */
+  fill?: ColorHex;
+  /** Second fill colour: one gradient from `fill` to `fill2` across the whole word. */
+  fill2?: ColorHex;
+  /** Gradient direction in degrees; 90 = top to bottom. @default 90 */
+  fillAngle?: number;
+  /** Outline colour; the outline is drawn behind the fill. @default '#000000' */
+  strokeColor?: ColorHex;
+  /** Outline width, em outward from the letter edge (0 … 0.5). @default 0.08 */
+  strokeWidth?: number;
+  /** Colour of a second outline around the first. */
+  outerStrokeColor?: ColorHex;
+  /** Width of the second outline, em outward from the first (0 … 0.5). @default 0 */
+  outerStrokeWidth?: number;
+  /** @default 'round' */
+  lineJoin?: 'round' | 'miter' | 'bevel';
+  /** Shadow colour (#rgb, #rrggbb or #rrggbbaa). Absent = no shadow. */
+  shadowColor?: string;
+  /** Shadow offset to the right, em (−1 … 1). @default 0.06 */
+  shadowX?: number;
+  /** Shadow offset downward, em (−1 … 1). @default 0.06 */
+  shadowY?: number;
+  /** Blur of a `drop` shadow, em (0 … 1). @default 0 */
+  shadowBlur?: number;
+  /** `block` fills the path between lettering and shadow (a solid 3-D block). @default 'drop' */
+  shadowStyle?: 'drop' | 'block';
+  /** Bend of the baseline (−1 … 1): positive arches, negative makes a valley; ±1 = a third of a circle. @default 0 */
+  arc?: number;
+  /** The baseline swings along the word (0 … 1); 1 = an amplitude of a quarter em. @default 0 */
+  wave?: number;
+  /** Letters grow (positive) or shrink from first to last (−1 … 1); ±1 = twice / half the size. @default 0 */
+  grow?: number;
+  /** Shear of the whole word in degrees (−40 … 40); positive leans right. @default 0 */
+  slant?: number;
+  /** Each letter slightly turned and shifted (0 … 1), seeded by the layer id. @default 0 */
+  jitter?: number;
+  /** How the sound effect appears at `showAtMs`. @default 'none' */
+  enter?: 'none' | 'pop' | 'slam' | 'shake' | 'fade' | 'wipe';
+  /** Length of the entrance in ms (0 … 2000). @default 250 */
+  enterMs?: number;
+  /** Extension fields. */
+  [extension: `x-${string}`]: unknown;
+}
+
+/** A diff over a resolved sound-effect style: the same fields, only the ones that differ. */
+export type SfxStyleOverride = SfxStyle;
+
+/**
+ * A sound effect (schema 1.18+): a word as display lettering with an optional
+ * sound. The lettering is fitted to the layer box (`x`, `y`, `width`,
+ * `height`, `rotation`) — there is no font size.
+ */
+export interface SfxLayer extends LayerCommon {
+  kind: 'sfx';
+  /** The word, per language. A language without an entry shows the default language. */
+  text: LocalizedString;
+  /** Key of a named style in settings.typography.sfxStyles; absent or unknown = the base style. */
+  styleRef?: Identifier;
+  /** This sound effect's own changes, as a diff over the resolved style. */
+  style?: SfxStyleOverride;
+  /** `contain`: scaled evenly, centred. `stretch`: fills the box in both directions. @default 'contain' */
+  fit?: 'contain' | 'stretch';
+  /** When it appears on the panel's clock, ms (0 … 120000) — the rules of SpeechBubble.showAtMs. @default 0 */
+  showAtMs?: number;
+  /** The sound: an audio item of the catalog. Without it the sound effect is silent lettering. */
+  assetId?: Identifier;
+  /** @default 1 */
+  gain?: number;
+  /** The sound starts at showAtMs + soundOffsetMs, never before 0 (−2000 … 10000). @default 0 */
+  soundOffsetMs?: number;
+  /** Text for screen readers; without it the accessible name is the word. */
+  alt?: LocalizedString;
 }
 
 export interface PluginLayer extends LayerCommon {
@@ -1280,7 +1412,8 @@ export type Layer =
   | AudioPlayerLayer
   | VideoPlayerLayer
   | ScrollTextLayer
-  | IframeLayer;
+  | IframeLayer
+  | SfxLayer;
 
 // ---------------------------------------------------------------------------
 // Audio tracks

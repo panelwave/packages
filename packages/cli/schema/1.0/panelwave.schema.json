@@ -1,7 +1,7 @@
 {
    "$schema":"https://json-schema.org/draft/2020-12/schema",
    "$id":"https://panelwave.org/schema/1.0/panelwave.schema.json",
-   "title":"PanelWave Manifest 1.17.0",
+   "title":"PanelWave Manifest 1.18.0",
    "type":"object",
    "additionalProperties":false,
    "required":[
@@ -799,6 +799,16 @@
                         "generated_edited",
                         "generated"
                      ]
+                  },
+                  "sound":{
+                     "type":"string",
+                     "description":"Sound effects and other sounds (1.18).",
+                     "enum":[
+                        "none",
+                        "assisted",
+                        "generated_edited",
+                        "generated"
+                     ]
                   }
                }
             },
@@ -1215,6 +1225,43 @@
                   "$ref":"#/$defs/Identifier"
                },
                "uniqueItems":true
+            },
+            "attribution":{
+               "type":"object",
+               "additionalProperties":false,
+               "description":"Where the file comes from and under which licence (schema 1.18+) — typically on sounds taken from a library. A consumer that plays or distributes an asset whose attribution is `required` must make the attribution reachable for its audience (a credits view, a credits file, a credits card in a video); for the rest showing it is a courtesy.",
+               "properties":{
+                  "title":{
+                     "type":"string",
+                     "maxLength":200
+                  },
+                  "author":{
+                     "type":"string",
+                     "maxLength":200
+                  },
+                  "source":{
+                     "$ref":"#/$defs/Uri",
+                     "description":"Address of the original."
+                  },
+                  "license":{
+                     "type":"string",
+                     "maxLength":40,
+                     "description":"Licence identifier, SPDX where one exists: CC0-1.0, CC-BY-4.0, CC-BY-3.0."
+                  },
+                  "licenseUrl":{
+                     "$ref":"#/$defs/Uri"
+                  },
+                  "changes":{
+                     "type":"string",
+                     "maxLength":200,
+                     "description":"What was changed against the original, e.g. \"converted and normalised\"."
+                  },
+                  "required":{
+                     "type":"boolean",
+                     "default":false,
+                     "description":"true: the licence demands this credit (e.g. CC BY)."
+                  }
+               }
             }
          },
          "required":[
@@ -1993,6 +2040,20 @@
                      },
                      "additionalProperties":{
                         "$ref":"#/$defs/BalloonConfigOverride"
+                     }
+                  },
+                  "sfx_style":{
+                     "$ref":"#/$defs/SfxStyle",
+                     "description":"The work's base style for sound effects (schema 1.18+): what all its sound effects share — usually the main face, the outline and the shadow direction. Fields left out use the format defaults."
+                  },
+                  "sfxStyles":{
+                     "type":"object",
+                     "description":"The work's named sound-effect styles (schema 1.18+) — its SFX style sheet. Keys are style names; SfxLayer.styleRef references a key. A name says what kind of sound it is, not what it looks like; the built-in names are impact, sharp, whoosh, rumble, soft, voice, electric and eerie, and a work may add its own. Each style is a diff over sfx_style. Cascade: format default -> sfx_style -> sfxStyles[styleRef] -> the layer's inline style.",
+                     "propertyNames":{
+                        "$ref":"#/$defs/Identifier"
+                     },
+                     "additionalProperties":{
+                        "$ref":"#/$defs/SfxStyleOverride"
                      }
                   }
                }
@@ -3844,6 +3905,9 @@
             },
             {
                "$ref":"#/$defs/IframeLayer"
+            },
+            {
+               "$ref":"#/$defs/SfxLayer"
             }
          ]
       },
@@ -3927,7 +3991,8 @@
                "type":"number"
             },
             "rotation":{
-               "type":"number"
+               "type":"number",
+               "description":"Static rotation in degrees, clockwise, about the centre of the layer's box (x, y, width, height). Applies to every layer kind except the background layer; a keyframed transform.rotation adds to it. Stated explicitly since 1.18.0 — players before the 1.18 release drew layers unrotated."
             },
             "locked":{
                "type":"boolean",
@@ -4251,6 +4316,78 @@
          ],
          "unevaluatedProperties":false
       },
+      "SfxLayer":{
+         "title":"Sound Effect Layer",
+         "description":"A sound effect (schema 1.18+): a word as display lettering — BOOM, KRAK — with an optional sound. The lettering is FITTED to the layer box (x, y, width, height in the layer reference space): there is no font size, the box is the size, so the lettering scales with the artwork. A consumer never clips the lettering to the box. Style cascade: format default -> settings.typography.sfx_style -> settings.typography.sfxStyles[styleRef] -> the layer's `style` (later wins, field by field). The reader's speech toggle does not hide sound effects; the sound-effects toggle silences the sound and leaves the lettering. Print and other static output show every sound effect at once, without entrance and without sound.",
+         "allOf":[
+            {
+               "$ref":"#/$defs/LayerCommon"
+            },
+            {
+               "type":"object",
+               "required":[
+                  "kind",
+                  "text"
+               ],
+               "properties":{
+                  "kind":{
+                     "type":"string",
+                     "const":"sfx"
+                  },
+                  "text":{
+                     "$ref":"#/$defs/LocalizedString",
+                     "description":"The word, per language. A language without an entry shows the work's default language (a sound effect is not a missing translation). Line breaks are explicit (\\n); the text never wraps by itself. At most 80 characters and 4 lines per language."
+                  },
+                  "styleRef":{
+                     "$ref":"#/$defs/Identifier",
+                     "description":"Key of a named style in settings.typography.sfxStyles. Absent or unknown: the work's base style (sfx_style) is drawn."
+                  },
+                  "style":{
+                     "$ref":"#/$defs/SfxStyleOverride",
+                     "description":"This sound effect's own changes, as a diff over the resolved style. Absent or {}: none."
+                  },
+                  "fit":{
+                     "type":"string",
+                     "enum":[
+                        "contain",
+                        "stretch"
+                     ],
+                     "default":"contain",
+                     "description":"'contain' (default): the lettering is scaled evenly until it fills the box in one direction, centred. 'stretch': it fills the box in both directions (squashed or drawn out)."
+                  },
+                  "showAtMs":{
+                     "type":"integer",
+                     "minimum":0,
+                     "maximum":120000,
+                     "default":0,
+                     "description":"When the sound effect appears, in milliseconds on its panel's clock — the clock and the rules of SpeechBubble.showAtMs. Hidden until then; when due it plays its style's entrance. Reduced motion, print and static copies show it at once."
+                  },
+                  "assetId":{
+                     "$ref":"#/$defs/Identifier",
+                     "description":"The sound: an audio item of the asset catalog. Optional — without it the sound effect is silent lettering. Played once, on the sound-effects bus, at showAtMs + soundOffsetMs; a layer hidden by visibleIf plays nothing."
+                  },
+                  "gain":{
+                     "type":"number",
+                     "minimum":0,
+                     "maximum":2,
+                     "default":1
+                  },
+                  "soundOffsetMs":{
+                     "type":"integer",
+                     "minimum":-2000,
+                     "maximum":10000,
+                     "default":0,
+                     "description":"Shift of the sound against the lettering: the sound starts at showAtMs + soundOffsetMs, never before 0. Negative values let the sound lead."
+                  },
+                  "alt":{
+                     "$ref":"#/$defs/LocalizedString",
+                     "description":"Text for screen readers (\"A door slams\"). Without it the accessible name is the word itself."
+                  }
+               }
+            }
+         ],
+         "unevaluatedProperties":false
+      },
       "PluginLayer":{
          "allOf":[
             {
@@ -4534,6 +4671,193 @@
                "maximum":20
             }
          }
+      },
+      "SfxStyle":{
+         "title":"Sound Effect Style",
+         "description":"How a sound effect is lettered (schema 1.18+). Used as the work's base style (settings.typography.sfx_style), as named styles (settings.typography.sfxStyles) and as the per-layer override (SfxLayer.style). Every field is optional; an absent field inherits from the level above, and the format defaults named here apply last. All lengths are in em: 1 = the letter size that fitting the lettering to its box produces, so an outline keeps its proportion at every size.",
+         "type":"object",
+         "additionalProperties":false,
+         "patternProperties":{
+            "^x-":{
+
+            }
+         },
+         "properties":{
+            "fontFamily":{
+               "type":"string",
+               "maxLength":200,
+               "description":"CSS font-family list, e.g. \"'Bangers', 'Comic Neue', sans-serif\" (the format default). A family declared by a `font` catalog item is loaded by the player; any other family must be provided by the host page."
+            },
+            "uppercase":{
+               "type":"boolean",
+               "default":true,
+               "description":"Letter the text in capitals (the comic convention). false keeps it as written — for small, quiet sounds."
+            },
+            "letterSpacing":{
+               "type":"number",
+               "minimum":-0.2,
+               "maximum":1,
+               "default":0,
+               "description":"Extra space between letters, in em."
+            },
+            "lineHeight":{
+               "type":"number",
+               "minimum":0.6,
+               "maximum":2,
+               "default":0.9,
+               "description":"Line distance for text with explicit line breaks, as a multiple of the letter size."
+            },
+            "writingMode":{
+               "type":"string",
+               "enum":[
+                  "horizontal",
+                  "vertical"
+               ],
+               "default":"horizontal",
+               "description":"'vertical' stacks the letters top to bottom, lines right to left (manga)."
+            },
+            "fill":{
+               "$ref":"#/$defs/ColorHex",
+               "description":"Fill colour. Format default #FFD400."
+            },
+            "fill2":{
+               "$ref":"#/$defs/ColorHex",
+               "description":"Second fill colour: the fill becomes a linear gradient from `fill` to `fill2` across the whole word."
+            },
+            "fillAngle":{
+               "type":"number",
+               "minimum":0,
+               "maximum":360,
+               "default":90,
+               "description":"Direction of the gradient in degrees; 90 = top to bottom, 0 = left to right."
+            },
+            "strokeColor":{
+               "$ref":"#/$defs/ColorHex",
+               "description":"Outline colour. Format default #000000. The outline is drawn behind the fill, so the letters keep their shape."
+            },
+            "strokeWidth":{
+               "type":"number",
+               "minimum":0,
+               "maximum":0.5,
+               "default":0.08,
+               "description":"Outline width in em, measured outward from the letter edge. 0 = no outline."
+            },
+            "outerStrokeColor":{
+               "$ref":"#/$defs/ColorHex",
+               "description":"Colour of a second outline around the first (a halo that lifts the lettering off busy artwork)."
+            },
+            "outerStrokeWidth":{
+               "type":"number",
+               "minimum":0,
+               "maximum":0.5,
+               "default":0,
+               "description":"Width of the second outline in em, measured outward from the first. 0 = none."
+            },
+            "lineJoin":{
+               "type":"string",
+               "enum":[
+                  "round",
+                  "miter",
+                  "bevel"
+               ],
+               "default":"round",
+               "description":"Corner shape of the outlines."
+            },
+            "shadowColor":{
+               "$ref":"#/$defs/ColorHexAlpha",
+               "description":"Shadow colour. Absent = no shadow."
+            },
+            "shadowX":{
+               "type":"number",
+               "minimum":-1,
+               "maximum":1,
+               "default":0.06,
+               "description":"Shadow offset to the right, in em."
+            },
+            "shadowY":{
+               "type":"number",
+               "minimum":-1,
+               "maximum":1,
+               "default":0.06,
+               "description":"Shadow offset downward, in em."
+            },
+            "shadowBlur":{
+               "type":"number",
+               "minimum":0,
+               "maximum":1,
+               "default":0,
+               "description":"Blur of a 'drop' shadow, in em."
+            },
+            "shadowStyle":{
+               "type":"string",
+               "enum":[
+                  "drop",
+                  "block"
+               ],
+               "default":"drop",
+               "description":"'drop': one copy at the offset. 'block': the path between lettering and shadow is filled — the solid 3-D block of classic sound effects (not blurred)."
+            },
+            "arc":{
+               "type":"number",
+               "minimum":-1,
+               "maximum":1,
+               "default":0,
+               "description":"Bend of the baseline: positive arches the word, negative makes a valley; ±1 = a third of a circle. Ignored for scripts whose letters join (see the README)."
+            },
+            "wave":{
+               "type":"number",
+               "minimum":0,
+               "maximum":1,
+               "default":0,
+               "description":"The baseline swings up and down along the word; 1 = an amplitude of a quarter em."
+            },
+            "grow":{
+               "type":"number",
+               "minimum":-1,
+               "maximum":1,
+               "default":0,
+               "description":"Letters grow (positive) or shrink (negative) from first to last: a sound that swells or fades. ±1 = the last letter twice / half the size of the first."
+            },
+            "slant":{
+               "type":"number",
+               "minimum":-40,
+               "maximum":40,
+               "default":0,
+               "description":"Shear of the whole word in degrees; positive leans to the right."
+            },
+            "jitter":{
+               "type":"number",
+               "minimum":0,
+               "maximum":1,
+               "default":0,
+               "description":"Each letter slightly turned and shifted; 1 = up to ±8 degrees and ±0.06 em. Seeded by the layer id, so every renderer draws the same shake."
+            },
+            "enter":{
+               "type":"string",
+               "enum":[
+                  "none",
+                  "pop",
+                  "slam",
+                  "shake",
+                  "fade",
+                  "wipe"
+               ],
+               "default":"none",
+               "description":"How the sound effect appears at showAtMs. Not played for readers who prefer reduced motion, nor in print."
+            },
+            "enterMs":{
+               "type":"integer",
+               "minimum":0,
+               "maximum":2000,
+               "default":250,
+               "description":"Length of the entrance in milliseconds."
+            }
+         }
+      },
+      "SfxStyleOverride":{
+         "title":"Sound Effect Style Override",
+         "description":"A diff over a resolved sound-effect style: the same fields as SfxStyle, only the ones that differ. Used for the named styles of settings.typography.sfxStyles and for SfxLayer.style.",
+         "$ref":"#/$defs/SfxStyle"
       },
       "BalloonConfig":{
          "title":"Balloon Configuration",

@@ -111,9 +111,71 @@ export function validateManifest(manifest: unknown, schemaVersion: string): Vali
     checkCanvasSemantics(m, errors, warnings);
     checkFrameSemantics(m, errors);
     checkFontSemantics(m, errors);
+    checkSfxSemantics(m, errors, warnings);
   }
 
   return { valid: valid === true && errors.length === 0, errors, warnings };
+}
+
+/**
+ * Sound effects (schema 1.18): an `sfx` layer's `assetId` must name an audio
+ * item of the catalog (error — a player has nothing to play), and its
+ * `styleRef` should name a style of settings.typography.sfxStyles (warning —
+ * players draw the work's base style instead). Layers inside panel variants
+ * are checked too.
+ */
+function checkSfxSemantics(
+  m: Record<string, unknown>,
+  errors: ValidationResult['errors'],
+  warnings: string[]
+): void {
+  const assets = m.assets as Record<string, unknown> | undefined;
+  const catalog = Array.isArray(assets?.catalog) ? (assets!.catalog as Record<string, unknown>[]) : [];
+  const categoryOf = new Map<string, unknown>();
+  for (const item of catalog) {
+    if (item && typeof item.id === 'string') categoryOf.set(item.id, item.category);
+  }
+  const settings = m.settings as Record<string, unknown> | undefined;
+  const typography = settings?.typography as Record<string, unknown> | undefined;
+  const styles = (typography?.sfxStyles && typeof typography.sfxStyles === 'object' ? typography.sfxStyles : {}) as Record<string, unknown>;
+
+  const checkLayers = (layers: unknown, at: string): void => {
+    if (!Array.isArray(layers)) return;
+    layers.forEach((layer: Record<string, unknown>, li: number) => {
+      if (!layer || layer.kind !== 'sfx') return;
+      const assetId = layer.assetId;
+      if (typeof assetId === 'string') {
+        if (!categoryOf.has(assetId)) {
+          errors.push({ path: `${at}/${li}/assetId`, message: `sound effect references unknown asset "${assetId}"`, keyword: 'sfx' });
+        } else if (categoryOf.get(assetId) !== 'audio') {
+          errors.push({
+            path: `${at}/${li}/assetId`,
+            message: `sound effect references asset "${assetId}" of category "${String(categoryOf.get(assetId))}" — the sound must be an audio item`,
+            keyword: 'sfx',
+          });
+        }
+      }
+      const styleRef = layer.styleRef;
+      if (typeof styleRef === 'string' && !Object.prototype.hasOwnProperty.call(styles, styleRef)) {
+        warnings.push(`${at}/${li}/styleRef: no style "${styleRef}" in settings.typography.sfxStyles — players draw the work's base style.`);
+      }
+    });
+  };
+
+  const chapters = Array.isArray(m.chapters) ? (m.chapters as Record<string, unknown>[]) : [];
+  chapters.forEach((chapter, ci) => {
+    const panels = (chapter?.panels && typeof chapter.panels === 'object' ? chapter.panels : {}) as Record<string, Record<string, unknown>>;
+    for (const [panelId, panel] of Object.entries(panels)) {
+      if (!panel || typeof panel !== 'object') continue;
+      const at = `/chapters/${ci}/panels/${panelId}`;
+      checkLayers(panel.layers, `${at}/layers`);
+      const variants = Array.isArray(panel.variants) ? (panel.variants as Record<string, unknown>[]) : [];
+      variants.forEach((variant, vi) => {
+        const overrides = variant?.overrides as Record<string, unknown> | undefined;
+        checkLayers(overrides?.layers, `${at}/variants/${vi}/overrides/layers`);
+      });
+    }
+  });
 }
 
 /**
