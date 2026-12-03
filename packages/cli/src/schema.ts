@@ -20,6 +20,25 @@ function getAjv(): InstanceType<typeof Ajv> {
 }
 
 /**
+ * One compiled validator per schema file. Compiling the same schema twice
+ * into the shared Ajv instance throws ("schema with key or id … already
+ * exists"), so a second validateManifest() call in one process failed.
+ */
+type Validator = ReturnType<InstanceType<typeof Ajv>['compile']>;
+const _validators = new Map<string, Validator>();
+
+function compiledValidator(schemaPath: string): Validator {
+  const cached = _validators.get(schemaPath);
+  if (cached) return cached;
+  const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf-8'));
+  const ajv = getAjv();
+  const existing = schema.$id ? (ajv.getSchema(schema.$id) as Validator | undefined) : undefined;
+  const validate = existing ?? ajv.compile(schema);
+  _validators.set(schemaPath, validate);
+  return validate;
+}
+
+/**
  * Resolve the schema file for a given version.
  * Looks first in the bundled `schema/` directory shipped with the CLI package,
  * then falls back to a local `schema/` directory relative to cwd.
@@ -62,11 +81,7 @@ export interface ValidationResult {
 }
 
 export function validateManifest(manifest: unknown, schemaVersion: string): ValidationResult {
-  const schemaPath = resolveSchemaPath(schemaVersion);
-  const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf-8'));
-
-  const ajv = getAjv();
-  const validate = ajv.compile(schema);
+  const validate = compiledValidator(resolveSchemaPath(schemaVersion));
   const valid = validate(manifest);
 
   const errors: ValidationResult['errors'] = [];
@@ -95,9 +110,34 @@ export function validateManifest(manifest: unknown, schemaVersion: string): Vali
 
     checkCanvasSemantics(m, errors, warnings);
     checkFrameSemantics(m, errors);
+    checkFontSemantics(m, errors);
   }
 
   return { valid: valid === true && errors.length === 0, errors, warnings };
+}
+
+/**
+ * Font catalog items (schema 1.17): two items must not declare the same
+ * family (ignoring case) — a player could register only one of them.
+ */
+function checkFontSemantics(m: Record<string, unknown>, errors: ValidationResult['errors']): void {
+  const assets = m.assets as Record<string, unknown> | undefined;
+  const catalog = Array.isArray(assets?.catalog) ? (assets!.catalog as Record<string, unknown>[]) : [];
+  const seen = new Map<string, number>();
+  catalog.forEach((item, i) => {
+    if (item?.category !== 'font' || typeof item.family !== 'string') return;
+    const key = item.family.trim().toLowerCase();
+    const first = seen.get(key);
+    if (first !== undefined) {
+      errors.push({
+        path: `/assets/catalog/${i}/family`,
+        message: `font family "${item.family}" is already declared by /assets/catalog/${first}`,
+        keyword: 'font',
+      });
+    } else {
+      seen.set(key, i);
+    }
+  });
 }
 
 /**

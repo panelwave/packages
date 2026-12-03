@@ -1098,7 +1098,7 @@
          "properties":{
             "base":{
                "type":"object",
-               "description":"Base URLs for relative asset references: a relative src/url resolves against the category base (imageBase, audioBase, videoBase, pluginsBase, filesBase), then mediaBase, then the manifest document's own URL. Absolute URLs are used as-is.",
+               "description":"Base URLs for relative asset references: a relative src/url resolves against the category base (imageBase, audioBase, videoBase, pluginsBase, filesBase, fontsBase), then mediaBase, then the manifest document's own URL. Absolute URLs are used as-is.",
                "additionalProperties":false,
                "properties":{
                   "mediaBase":{
@@ -1125,6 +1125,10 @@
                   "filesBase":{
                      "$ref":"#/$defs/Uri",
                      "description":"Base URL for `file` assets (schema 1.10+)."
+                  },
+                  "fontsBase":{
+                     "$ref":"#/$defs/Uri",
+                     "description":"Base URL for `font` assets (schema 1.17+)."
                   }
                }
             },
@@ -1162,6 +1166,9 @@
                      },
                      {
                         "$ref":"#/$defs/AssetCatalogItemFile"
+                     },
+                     {
+                        "$ref":"#/$defs/AssetCatalogItemFont"
                      }
                   ]
                },
@@ -3341,7 +3348,7 @@
                "minLength":1,
                "maxLength":64,
                "pattern":"^[A-Za-z0-9 ,'\"._-]+$",
-               "description":"Font family name. Players do not download fonts from the manifest; the host page (or the reader/package) provides the font, otherwise `fallback` applies."
+               "description":"Font family name. A family declared by a `font` catalog item (1.17.0+) is loaded by the player; any other family must be provided by the host page (or the reader/package), otherwise `fallback` applies."
             },
             "fallback":{
                "type":"string",
@@ -3935,7 +3942,8 @@
                "description":"Editor text-layer content (authoring aid)."
             },
             "fontFamily":{
-               "type":"string"
+               "type":"string",
+               "description":"CSS font-family list of a text layer. A family declared by a `font` catalog item (1.17.0+) is loaded by the player; any other family must be provided by the host page."
             },
             "fontSize":{
                "type":"number",
@@ -3954,6 +3962,74 @@
                "type":"string"
             }
          }
+      },
+      "FontVariant":{
+         "type":"object",
+         "additionalProperties":false,
+         "required":[
+            "src"
+         ],
+         "description":"A web-font file of a `font` catalog item (schema 1.17+).",
+         "properties":{
+            "src":{
+               "type":"string",
+               "description":"URL of the font file; relative values resolve against assets.base.fontsBase, then mediaBase, then the manifest's URL."
+            },
+            "format":{
+               "type":"string",
+               "enum":[
+                  "woff2",
+                  "woff"
+               ],
+               "default":"woff2",
+               "description":"Font file format."
+            },
+            "sizeBytes":{
+               "type":"integer",
+               "minimum":0
+            },
+            "sha256":{
+               "type":"string",
+               "pattern":"^[A-Fa-f0-9]{64}$"
+            }
+         }
+      },
+      "AssetCatalogItemFont":{
+         "description":"A web font the work uses (schema 1.17+), e.g. a team's own hand lettering. A player registers the font under `family` (normal weight, upright) before it draws text, unless the host page already declares that family, and may download the file only when text uses it. A family that cannot be loaded falls back to the next family of the CSS list that names it. Two font items must not share a family name (ignoring case). Consumers that do not know this category skip the item. Every font field (BalloonConfig.fontFamily, TextStyle.font, LayerCommon.fontFamily, ThemeFont.family) refers to the font by its family name.",
+         "allOf":[
+            {
+               "$ref":"#/$defs/AssetCommon"
+            },
+            {
+               "type":"object",
+               "required":[
+                  "category",
+                  "family",
+                  "variants"
+               ],
+               "properties":{
+                  "category":{
+                     "type":"string",
+                     "const":"font"
+                  },
+                  "family":{
+                     "type":"string",
+                     "minLength":1,
+                     "maxLength":64,
+                     "pattern":"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$",
+                     "description":"CSS family name the font is registered under; no quotes or commas. Font fields quote it, e.g. \"'Kopfkino Hand', 'Comic Neue', sans-serif\"."
+                  },
+                  "variants":{
+                     "type":"array",
+                     "minItems":1,
+                     "items":{
+                        "$ref":"#/$defs/FontVariant"
+                     }
+                  }
+               }
+            }
+         ],
+         "unevaluatedProperties":false
       },
       "AssetRef":{
          "oneOf":[
@@ -4438,7 +4514,8 @@
          "additionalProperties":false,
          "properties":{
             "font":{
-               "type":"string"
+               "type":"string",
+               "description":"CSS font-family list. A family declared by a `font` catalog item (1.17.0+) is loaded by the player; any other family must be provided by the host page."
             },
             "sizePt":{
                "type":"number",
@@ -4514,7 +4591,7 @@
             "fontFamily":{
                "type":"string",
                "default":"'Ames Italic', sans-serif",
-               "description":"CSS font-family for balloon text"
+               "description":"CSS font-family list for balloon text, e.g. \"'Ames Italic', 'Comic Neue', sans-serif\". A family declared by a `font` catalog item (1.17.0+) is loaded by the player; any other family must be provided by the host page."
             },
             "fontSize":{
                "type":"number",
@@ -4528,7 +4605,7 @@
                "minimum":0,
                "maximum":20,
                "default":2,
-               "description":"Balloon border stroke width in pixels"
+               "description":"Balloon border stroke width in pixels; 0 draws no line (same as strokeStyle 'none')"
             },
             "strokeColor":{
                "type":"string",
@@ -4547,6 +4624,33 @@
                "pattern":"^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$",
                "default":"#000000",
                "description":"Lettering color (CSS hex), e.g. amber on-screen text on a dark fill. Added in 1.7.0."
+            },
+            "strokeStyle":{
+               "type":"string",
+               "enum":[
+                  "solid",
+                  "dashed",
+                  "dotted",
+                  "brush",
+                  "rough",
+                  "none"
+               ],
+               "default":"solid",
+               "description":"How the outline is inked, independent of balloonType: every style works with every type. 'brush': a line of varying width, like a brush or a broad nib. 'rough': a hand-drawn, slightly uneven line; the fill follows it. 'dotted': dots of the line width. 'none': no line. A 'whisper' balloon breaks the line of any style into dashes. Brush and rough lines are seeded by the bubble id, so every renderer draws the same line. Added in 1.17.0."
+            },
+            "fillFade":{
+               "type":"number",
+               "minimum":0,
+               "maximum":40,
+               "default":0,
+               "description":"Width in px of a soft edge: the fill fades into the artwork across this band, half inside and half outside the outline (one Gaussian blur, sigma = fillFade / 4). Cut edges of Panel Top captions stay crisp. 0 = crisp edge. Added in 1.17.0."
+            },
+            "fillOpacity":{
+               "type":"number",
+               "minimum":0,
+               "maximum":1,
+               "default":1,
+               "description":"Opacity of the fill; line and lettering stay opaque. Added in 1.17.0."
             },
             "tail":{
                "$ref":"#/$defs/TailConfig",
@@ -4626,6 +4730,30 @@
             "textColor":{
                "type":"string",
                "pattern":"^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$"
+            },
+            "strokeStyle":{
+               "type":"string",
+               "enum":[
+                  "solid",
+                  "dashed",
+                  "dotted",
+                  "brush",
+                  "rough",
+                  "none"
+               ],
+               "description":"Overrides BalloonConfig.strokeStyle for this character/bubble. Added in 1.17.0."
+            },
+            "fillFade":{
+               "type":"number",
+               "minimum":0,
+               "maximum":40,
+               "description":"Overrides BalloonConfig.fillFade. Added in 1.17.0."
+            },
+            "fillOpacity":{
+               "type":"number",
+               "minimum":0,
+               "maximum":1,
+               "description":"Overrides BalloonConfig.fillOpacity. Added in 1.17.0."
             },
             "tail":{
                "type":"object",

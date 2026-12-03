@@ -260,6 +260,15 @@ export interface HideBorderConfig {
  */
 export type BalloonTextFit = 'grow' | 'fixed';
 
+/**
+ * How a balloon's outline is inked, independent of its type: every style
+ * works with every type; a `whisper` breaks the line of any style into
+ * dashes. `brush`: a line of varying width, like a broad nib. `rough`: a
+ * hand-drawn, slightly uneven line (the fill follows it). `dotted`: dots of
+ * the line width. `none`: no line. Since 1.17.0.
+ */
+export type BalloonStrokeStyle = 'solid' | 'dashed' | 'dotted' | 'brush' | 'rough' | 'none';
+
 export interface BalloonConfig {
   balloonType?: BalloonType;
   /** 0 = rectangle, 1 = ellipse */
@@ -272,11 +281,18 @@ export interface BalloonConfig {
   textFit?: BalloonTextFit;
   fontFamily?: string;
   fontSize?: number;
+  /** Line width in px; 0 draws no line. */
   strokeWidth?: number;
   strokeColor?: ColorHex;
   fillColor?: ColorHex;
   /** Lettering colour (CSS hex, default #000000). Since 1.7.0. */
   textColor?: ColorHex;
+  /** How the outline is inked (default solid). Since 1.17.0. */
+  strokeStyle?: BalloonStrokeStyle;
+  /** Soft edge in px, 0–40: the fill fades into the artwork across this band (default 0). Since 1.17.0. */
+  fillFade?: number;
+  /** Fill opacity 0–1; line and lettering stay opaque (default 1). Since 1.17.0. */
+  fillOpacity?: number;
   tail?: TailConfig;
   hideBorder?: HideBorderConfig;
 }
@@ -295,6 +311,12 @@ export interface BalloonConfigOverride {
   fillColor?: ColorHex;
   /** Lettering colour (CSS hex). Since 1.7.0. */
   textColor?: ColorHex;
+  /** Since 1.17.0. */
+  strokeStyle?: BalloonStrokeStyle;
+  /** Soft edge in px, 0–40. Since 1.17.0. */
+  fillFade?: number;
+  /** Fill opacity 0–1. Since 1.17.0. */
+  fillOpacity?: number;
   tail?: Partial<TailConfig>;
   hideBorder?: Partial<HideBorderConfig>;
 }
@@ -394,6 +416,8 @@ export interface AssetBase {
   pluginsBase?: Uri;
   /** Base URL for `file` assets (schema 1.10+). */
   filesBase?: Uri;
+  /** Base URL for `font` assets (schema 1.17+). */
+  fontsBase?: Uri;
 }
 
 export interface AssetCommon {
@@ -539,6 +563,29 @@ export interface AssetCatalogItemFile extends AssetCommon {
   variants: FileVariant[];
 }
 
+/** A web-font file of a `font` catalog item (schema 1.17+). */
+export interface FontVariant {
+  /** Relative values resolve against `assets.base.fontsBase`, then `mediaBase`, then the manifest URL. */
+  src: string;
+  /** Default `woff2`. */
+  format?: 'woff2' | 'woff';
+  sizeBytes?: number;
+  sha256?: string;
+}
+
+/**
+ * A web font the work uses (schema 1.17+). Players register it under `family`
+ * (normal weight, upright) unless the host page declares that family, and
+ * may load the file on first use. Font fields name it by family, with a
+ * fallback: `"'Kalam', 'Comic Neue', sans-serif"`.
+ */
+export interface AssetCatalogItemFont extends AssetCommon {
+  category: 'font';
+  /** Letters, digits, space, `.`, `_`, `-` (no quotes or commas), max 64; unique per manifest ignoring case. */
+  family: string;
+  variants: FontVariant[];
+}
+
 export type AssetCatalogItem =
   | AssetCatalogItemImage
   | AssetCatalogItemAudio
@@ -547,7 +594,8 @@ export type AssetCatalogItem =
   | AssetCatalogItemVector
   | AssetCatalogItemJson
   | AssetCatalogItemPluginPayload
-  | AssetCatalogItemFile;
+  | AssetCatalogItemFile
+  | AssetCatalogItemFont;
 
 /** Since schema 1.5: authoring asset-library folder (tree via parentId). */
 export interface AssetFolder {
