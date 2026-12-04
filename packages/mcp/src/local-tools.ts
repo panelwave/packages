@@ -7,6 +7,7 @@ import { resolveAllowed } from './sandbox';
 import { defineLocalTool, formatBytes, mapLimit, type LocalTool } from './tool';
 import { uploadFiles } from './upload';
 import { importPages } from './import-pages';
+import { importVideo } from './import-video';
 
 export type { LocalTool, LocalToolContext, LocalToolResult } from './tool';
 export { errorResult } from './tool';
@@ -155,4 +156,4 @@ export const readText = defineLocalTool({
   },
 });
 
-export const LOCAL_TOOLS: LocalTool[] = [listFiles, readText, uploadFiles, importPages];
+export const LOCAL_TOOLS: LocalTool[] = [listFiles, readText, uploadFiles, importPages, importVideo];
