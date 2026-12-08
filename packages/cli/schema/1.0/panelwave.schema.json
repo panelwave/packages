@@ -384,6 +384,47 @@
                },
                "uniqueItems":true
             },
+            "voice_credits":{
+               "type":"array",
+               "description":"Voices from a voice library that the work's audio uses, each with its owner (1.19). Players list them with the sound credits; one entry per voice.",
+               "items":{
+                  "type":"object",
+                  "additionalProperties":false,
+                  "required":[
+                     "name"
+                  ],
+                  "properties":{
+                     "name":{
+                        "type":"string",
+                        "minLength":1,
+                        "maxLength":200,
+                        "description":"The voice's name in the library"
+                     },
+                     "owner":{
+                        "type":"string",
+                        "maxLength":200,
+                        "description":"Who shared the voice, as the library names them, e.g. a social handle"
+                     },
+                     "url":{
+                        "$ref":"#/$defs/Uri",
+                        "description":"The owner's public page"
+                     },
+                     "library":{
+                        "type":"string",
+                        "maxLength":100,
+                        "description":"The library the voice comes from, e.g. \"ElevenLabs Voice Library\""
+                     },
+                     "locales":{
+                        "type":"array",
+                        "items":{
+                           "$ref":"#/$defs/LocaleCode"
+                        },
+                        "uniqueItems":true,
+                        "description":"The languages whose audio uses the voice; absent means all"
+                     }
+                  }
+               }
+            },
             "content_warnings":{
                "type":"array",
                "items":{

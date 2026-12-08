@@ -356,6 +356,23 @@ export interface Source {
   [key: `x-${string}`]: unknown;
 }
 
+/**
+ * A voice from a voice library that the work's audio uses, credited with its owner (`meta.voice_credits`, since
+ * 1.19.0). Players list these with the sound credits; one entry per voice.
+ */
+export interface VoiceCredit {
+  /** The voice's name in the library (1–200 characters). */
+  name: string;
+  /** Who shared the voice, as the library names them, e.g. a social handle (≤ 200 characters). */
+  owner?: string;
+  /** The owner's public page. */
+  url?: Uri;
+  /** The library the voice comes from, e.g. "ElevenLabs Voice Library" (≤ 100 characters). */
+  library?: string;
+  /** The languages whose audio uses the voice; absent means all. */
+  locales?: LocaleCode[];
+}
+
 export interface Meta {
   id: Identifier;
   title: LocalizedString;
@@ -373,6 +390,8 @@ export interface Meta {
   /** Asset catalog ID or URI */
   cover?: Identifier | Uri;
   characters?: Character[];
+  /** Voices from a voice library that the work's audio uses, with their owners (1.19). */
+  voice_credits?: VoiceCredit[];
   content_warnings?: ContentWarning[];
   copyright?: string;
   license?: string;
