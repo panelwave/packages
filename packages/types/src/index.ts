@@ -356,6 +356,23 @@ export interface Source {
   [key: `x-${string}`]: unknown;
 }
 
+/**
+ * A voice from a voice library that the work's audio uses, credited with its owner (`meta.voice_credits`, since
+ * 1.19.0). Players list these with the sound credits; one entry per voice.
+ */
+export interface VoiceCredit {
+  /** The voice's name in the library (1–200 characters). */
+  name: string;
+  /** Who shared the voice, as the library names them, e.g. a social handle (≤ 200 characters). */
+  owner?: string;
+  /** The owner's public page. */
+  url?: Uri;
+  /** The library the voice comes from, e.g. "ElevenLabs Voice Library" (≤ 100 characters). */
+  library?: string;
+  /** The languages whose audio uses the voice; absent means all. */
+  locales?: LocaleCode[];
+}
+
 export interface Meta {
   id: Identifier;
   title: LocalizedString;
@@ -373,6 +390,8 @@ export interface Meta {
   /** Asset catalog ID or URI */
   cover?: Identifier | Uri;
   characters?: Character[];
+  /** Voices from a voice library that the work's audio uses, with their owners (1.19). */
+  voice_credits?: VoiceCredit[];
   content_warnings?: ContentWarning[];
   copyright?: string;
   license?: string;
@@ -525,7 +544,8 @@ export interface JsonVariant {
   mime: 'application/json';
 }
 
-export type AudioRole = 'ambient' | 'music' | 'voiceover' | 'sfx' | 'ui' | 'none';
+/** `description` (schema 1.19+): a spoken panel description (`AccessibilityHints.audioAssetId`). */
+export type AudioRole = 'ambient' | 'music' | 'voiceover' | 'sfx' | 'ui' | 'description' | 'none';
 
 export interface AssetCatalogItemImage extends AssetCommon {
   category: 'image';
@@ -779,6 +799,11 @@ export interface UIDefaults {
    * are shown on the panels. Off, the notes stay reachable through the reader's notes overview. @default true
    */
   footnotesDefault?: boolean;
+  /**
+   * Initial state of the reader's Describe-panels toggle (schema 1.19+): whether spoken panel descriptions
+   * (`Panel.accessibility.audioAssetId`) play. Independent of the Voices toggle. @default false
+   */
+  descriptionsDefault?: boolean;
 }
 
 export interface PreloadSettings {
@@ -1428,7 +1453,8 @@ export interface AudioTrack {
   visibleIf?: JsonLogic;
 }
 
-export type SequenceAudioRole = 'ambient' | 'music' | 'voiceover' | 'sfx';
+/** `description` (schema 1.19+) plays only with the reader's Describe-panels toggle on. */
+export type SequenceAudioRole = 'ambient' | 'music' | 'voiceover' | 'sfx' | 'description';
 export type SequenceAudioFormat = 'tablet-portrait' | 'mobile-portrait' | 'bigscreen-landscape';
 /**
  * How long a timeline track lasts, as authored (1.8.0, additive): 'custom'
@@ -1615,9 +1641,22 @@ export interface PluginInstance {
 // Accessibility
 // ---------------------------------------------------------------------------
 
+/**
+ * A panel's description for readers who cannot see it. `alt` is the panel's
+ * accessible name (aria-label / image alt): what a sighted reader sees first,
+ * in one to three sentences, without the balloon text. Players fall back to
+ * the alt text of the panel's main image.
+ */
 export interface AccessibilityHints {
   alt?: LocalizedString;
   labels?: Record<string, LocalizedString>;
+  /**
+   * The spoken description (schema 1.19+): an audio catalog item of role
+   * `description` (usually one source per locale) that reads `alt` aloud.
+   * With the reader's Describe-panels toggle on, entering the panel plays it
+   * first and the panel's clock starts when it ends.
+   */
+  audioAssetId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -1954,6 +1993,12 @@ export type TrackingEvent =
   | 'audio_toggle'
   | 'sfx_toggle'
   | 'speech_toggle'
+  /** Since 1.19.0 in the whitelist (players send it since 1.12): the reader switched Voices on or off. */
+  | 'voices_toggle'
+  /** Since 1.19.0 in the whitelist (players send it since 1.17): the reader showed or hid the footnote marks. */
+  | 'footnotes_toggle'
+  /** Since 1.19.0: the reader switched Describe panels on or off. */
+  | 'descriptions_toggle'
   | 'paywall_view'
   /** Reader acted on a paywall gate (purchase / subscribe / login / dismiss). Since 1.9.0; camelCase like the video events, matching the player's event name. */
   | 'paywallAction'
@@ -2009,6 +2054,8 @@ export interface UIControls {
   showThumbnails?: boolean;
   /** Show the reader's footnote toggle (schema 1.17+); players show it only for works with footnotes. @default true */
   showFootnotesToggle?: boolean;
+  /** Show the reader's Describe-panels toggle (schema 1.19+); set when panels have spoken descriptions. @default false */
+  showDescriptionsToggle?: boolean;
 }
 
 /** Colour tokens of the reader-facing widgets (schema 1.10+). Every key is optional. */

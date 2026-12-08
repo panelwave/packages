@@ -1,7 +1,7 @@
 {
    "$schema":"https://json-schema.org/draft/2020-12/schema",
    "$id":"https://panelwave.org/schema/1.0/panelwave.schema.json",
-   "title":"PanelWave Manifest 1.18.0",
+   "title":"PanelWave Manifest 1.19.0",
    "type":"object",
    "additionalProperties":false,
    "required":[
@@ -383,6 +383,47 @@
                   "$ref":"#/$defs/Character"
                },
                "uniqueItems":true
+            },
+            "voice_credits":{
+               "type":"array",
+               "description":"Voices from a voice library that the work's audio uses, each with its owner (1.19). Players list them with the sound credits; one entry per voice.",
+               "items":{
+                  "type":"object",
+                  "additionalProperties":false,
+                  "required":[
+                     "name"
+                  ],
+                  "properties":{
+                     "name":{
+                        "type":"string",
+                        "minLength":1,
+                        "maxLength":200,
+                        "description":"The voice's name in the library"
+                     },
+                     "owner":{
+                        "type":"string",
+                        "maxLength":200,
+                        "description":"Who shared the voice, as the library names them, e.g. a social handle"
+                     },
+                     "url":{
+                        "$ref":"#/$defs/Uri",
+                        "description":"The owner's public page"
+                     },
+                     "library":{
+                        "type":"string",
+                        "maxLength":100,
+                        "description":"The library the voice comes from, e.g. \"ElevenLabs Voice Library\""
+                     },
+                     "locales":{
+                        "type":"array",
+                        "items":{
+                           "$ref":"#/$defs/LocaleCode"
+                        },
+                        "uniqueItems":true,
+                        "description":"The languages whose audio uses the voice; absent means all"
+                     }
+                  }
+               }
             },
             "content_warnings":{
                "type":"array",
@@ -1658,6 +1699,7 @@
                         "voiceover",
                         "sfx",
                         "ui",
+                        "description",
                         "none"
                      ]
                   },
@@ -2118,6 +2160,11 @@
                      "type":"boolean",
                      "default":true,
                      "description":"Initial state of the reader's footnote toggle (schema 1.17+): whether the numbered marks of Panel.footnotes are shown on the panels. Off, the notes stay reachable through the reader's notes overview. A reader's own choice wins once made."
+                  },
+                  "descriptionsDefault":{
+                     "type":"boolean",
+                     "default":false,
+                     "description":"Initial state of the reader's Describe-panels toggle (schema 1.19+): whether spoken panel descriptions (Panel.accessibility.audioAssetId) play. Off by default; an audio-described edition sets it to true. Independent of the Voices toggle. A reader's own choice wins once made."
                   }
                }
             },
@@ -3050,7 +3097,8 @@
                }
             },
             "accessibility":{
-               "$ref":"#/$defs/AccessibilityHints"
+               "$ref":"#/$defs/AccessibilityHints",
+               "description":"The panel's description for readers who cannot see it (1.19.0+ adds the spoken version). alt is the panel's accessible name: what a sighted reader sees first, in one to three sentences, without the balloon text (balloons are read on their own). Players use it as the panel's aria-label / image alt, falling back to the alt text of the panel's main image."
             },
             "shareable":{
                "type":"boolean",
@@ -4430,6 +4478,7 @@
                   "voiceover",
                   "sfx",
                   "ui",
+                  "description",
                   "none"
                ],
                "default":"none"
@@ -4489,9 +4538,10 @@
                   "ambient",
                   "music",
                   "voiceover",
-                  "sfx"
+                  "sfx",
+                  "description"
                ],
-               "description":"Role/category of the audio track"
+               "description":"Role/category of the audio track. \"description\" (1.19.0+) is a spoken panel description; such audio plays only with the reader's Describe-panels toggle on."
             },
             "format":{
                "type":"string",
@@ -5631,6 +5681,10 @@
             "alt":{
                "$ref":"#/$defs/LocalizedString"
             },
+            "audioAssetId":{
+               "$ref":"#/$defs/Identifier",
+               "description":"The spoken description (1.19.0+): an audio catalog item of role \"description\", usually with one source per locale, that reads alt aloud. With the reader's Describe-panels toggle on, entering the panel plays it first; the panel's clock (balloon showAtMs, voices, sound effects, autoplay duration) starts when it ends, and other audio is lowered under it. Leaving the panel stops it. Players before 1.19 ignore it."
+            },
             "labels":{
                "type":"object",
                "additionalProperties":{
@@ -6070,6 +6124,9 @@
                      "audio_toggle",
                      "sfx_toggle",
                      "speech_toggle",
+                     "voices_toggle",
+                     "footnotes_toggle",
+                     "descriptions_toggle",
                      "paywall_view",
                      "paywallAction",
                      "like",
@@ -6154,6 +6211,11 @@
                      "type":"boolean",
                      "default":true,
                      "description":"Show the reader's footnote toggle (schema 1.17+), which hides or shows the footnote marks on the panels. Players show it only for works with footnotes."
+                  },
+                  "showDescriptionsToggle":{
+                     "type":"boolean",
+                     "default":false,
+                     "description":"Show the reader's Describe-panels toggle (schema 1.19+), next to the player's other sound toggles. A manifest sets it when panels have spoken descriptions; players show it only then."
                   }
                }
             }
