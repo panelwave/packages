@@ -6083,6 +6083,9 @@
                      "audio_toggle",
                      "sfx_toggle",
                      "speech_toggle",
+                     "voices_toggle",
+                     "footnotes_toggle",
+                     "descriptions_toggle",
                      "paywall_view",
                      "paywallAction",
                      "like",
@@ -6171,7 +6174,7 @@
                   "showDescriptionsToggle":{
                      "type":"boolean",
                      "default":false,
-                     "description":"Show the reader's Describe-panels toggle (schema 1.19+), in the sound menu next to Voices and Sound effects. A manifest sets it when panels have spoken descriptions; players show it only then."
+                     "description":"Show the reader's Describe-panels toggle (schema 1.19+), next to the player's other sound toggles. A manifest sets it when panels have spoken descriptions; players show it only then."
                   }
                }
             }

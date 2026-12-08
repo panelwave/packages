@@ -1974,6 +1974,12 @@ export type TrackingEvent =
   | 'audio_toggle'
   | 'sfx_toggle'
   | 'speech_toggle'
+  /** Since 1.19.0 in the whitelist (players send it since 1.12): the reader switched Voices on or off. */
+  | 'voices_toggle'
+  /** Since 1.19.0 in the whitelist (players send it since 1.17): the reader showed or hid the footnote marks. */
+  | 'footnotes_toggle'
+  /** Since 1.19.0: the reader switched Describe panels on or off. */
+  | 'descriptions_toggle'
   | 'paywall_view'
   /** Reader acted on a paywall gate (purchase / subscribe / login / dismiss). Since 1.9.0; camelCase like the video events, matching the player's event name. */
   | 'paywallAction'
