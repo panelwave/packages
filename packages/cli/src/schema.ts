@@ -112,6 +112,7 @@ export function validateManifest(manifest: unknown, schemaVersion: string): Vali
     checkFrameSemantics(m, errors);
     checkFontSemantics(m, errors);
     checkSfxSemantics(m, errors, warnings);
+    checkDescriptionSemantics(m, errors, warnings);
   }
 
   return { valid: valid === true && errors.length === 0, errors, warnings };
@@ -174,6 +175,58 @@ function checkSfxSemantics(
         const overrides = variant?.overrides as Record<string, unknown> | undefined;
         checkLayers(overrides?.layers, `${at}/variants/${vi}/overrides/layers`);
       });
+    }
+  });
+}
+
+/**
+ * Spoken panel descriptions (schema 1.19): a panel's
+ * `accessibility.audioAssetId` must name an audio item of the catalog (error —
+ * a player has nothing to play). Warnings: the item's role is not
+ * `description` (players may treat it as a voice), and a spoken description
+ * without `alt` (screen readers get no text). Variants do not carry
+ * `accessibility`, so only the panels are checked.
+ */
+function checkDescriptionSemantics(
+  m: Record<string, unknown>,
+  errors: ValidationResult['errors'],
+  warnings: string[]
+): void {
+  const assets = m.assets as Record<string, unknown> | undefined;
+  const catalog = Array.isArray(assets?.catalog) ? (assets!.catalog as Record<string, unknown>[]) : [];
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const item of catalog) {
+    if (item && typeof item.id === 'string') byId.set(item.id, item);
+  }
+  const chapters = Array.isArray(m.chapters) ? (m.chapters as Record<string, unknown>[]) : [];
+  chapters.forEach((chapter, ci) => {
+    const panels = (chapter?.panels && typeof chapter.panels === 'object' ? chapter.panels : {}) as Record<string, Record<string, unknown>>;
+    for (const [panelId, panel] of Object.entries(panels)) {
+      const hints = panel?.accessibility as Record<string, unknown> | undefined;
+      if (!hints || typeof hints !== 'object') continue;
+      const audioAssetId = hints.audioAssetId;
+      if (typeof audioAssetId !== 'string') continue;
+      const at = `/chapters/${ci}/panels/${panelId}/accessibility/audioAssetId`;
+      const item = byId.get(audioAssetId);
+      if (!item) {
+        errors.push({ path: at, message: `spoken description references unknown asset "${audioAssetId}"`, keyword: 'description' });
+        continue;
+      }
+      if (item.category !== 'audio') {
+        errors.push({
+          path: at,
+          message: `spoken description references asset "${audioAssetId}" of category "${String(item.category)}" — it must be an audio item`,
+          keyword: 'description',
+        });
+        continue;
+      }
+      if (item.role !== 'description') {
+        warnings.push(`${at}: the audio item "${audioAssetId}" has role "${String(item.role ?? 'none')}", not "description" — players may play it as a voice.`);
+      }
+      const alt = hints.alt as Record<string, unknown> | undefined;
+      if (!alt || typeof alt !== 'object' || !Object.values(alt).some((v) => typeof v === 'string' && v.trim())) {
+        warnings.push(`/chapters/${ci}/panels/${panelId}/accessibility: a spoken description without alt text — screen readers get no description.`);
+      }
     }
   });
 }

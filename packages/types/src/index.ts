@@ -525,7 +525,8 @@ export interface JsonVariant {
   mime: 'application/json';
 }
 
-export type AudioRole = 'ambient' | 'music' | 'voiceover' | 'sfx' | 'ui' | 'none';
+/** `description` (schema 1.19+): a spoken panel description (`AccessibilityHints.audioAssetId`). */
+export type AudioRole = 'ambient' | 'music' | 'voiceover' | 'sfx' | 'ui' | 'description' | 'none';
 
 export interface AssetCatalogItemImage extends AssetCommon {
   category: 'image';
@@ -779,6 +780,11 @@ export interface UIDefaults {
    * are shown on the panels. Off, the notes stay reachable through the reader's notes overview. @default true
    */
   footnotesDefault?: boolean;
+  /**
+   * Initial state of the reader's Describe-panels toggle (schema 1.19+): whether spoken panel descriptions
+   * (`Panel.accessibility.audioAssetId`) play. Independent of the Voices toggle. @default false
+   */
+  descriptionsDefault?: boolean;
 }
 
 export interface PreloadSettings {
@@ -1428,7 +1434,8 @@ export interface AudioTrack {
   visibleIf?: JsonLogic;
 }
 
-export type SequenceAudioRole = 'ambient' | 'music' | 'voiceover' | 'sfx';
+/** `description` (schema 1.19+) plays only with the reader's Describe-panels toggle on. */
+export type SequenceAudioRole = 'ambient' | 'music' | 'voiceover' | 'sfx' | 'description';
 export type SequenceAudioFormat = 'tablet-portrait' | 'mobile-portrait' | 'bigscreen-landscape';
 /**
  * How long a timeline track lasts, as authored (1.8.0, additive): 'custom'
@@ -1615,9 +1622,22 @@ export interface PluginInstance {
 // Accessibility
 // ---------------------------------------------------------------------------
 
+/**
+ * A panel's description for readers who cannot see it. `alt` is the panel's
+ * accessible name (aria-label / image alt): what a sighted reader sees first,
+ * in one to three sentences, without the balloon text. Players fall back to
+ * the alt text of the panel's main image.
+ */
 export interface AccessibilityHints {
   alt?: LocalizedString;
   labels?: Record<string, LocalizedString>;
+  /**
+   * The spoken description (schema 1.19+): an audio catalog item of role
+   * `description` (usually one source per locale) that reads `alt` aloud.
+   * With the reader's Describe-panels toggle on, entering the panel plays it
+   * first and the panel's clock starts when it ends.
+   */
+  audioAssetId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -2009,6 +2029,8 @@ export interface UIControls {
   showThumbnails?: boolean;
   /** Show the reader's footnote toggle (schema 1.17+); players show it only for works with footnotes. @default true */
   showFootnotesToggle?: boolean;
+  /** Show the reader's Describe-panels toggle (schema 1.19+); set when panels have spoken descriptions. @default false */
+  showDescriptionsToggle?: boolean;
 }
 
 /** Colour tokens of the reader-facing widgets (schema 1.10+). Every key is optional. */
