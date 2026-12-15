@@ -1,7 +1,7 @@
 {
    "$schema":"https://json-schema.org/draft/2020-12/schema",
    "$id":"https://panelwave.org/schema/1.0/panelwave.schema.json",
-   "title":"PanelWave Manifest 1.19.0",
+   "title":"PanelWave Manifest 1.20.0",
    "type":"object",
    "additionalProperties":false,
    "required":[
@@ -2250,6 +2250,28 @@
             "defaultCameraMove":{
                "$ref":"#/$defs/CameraMove",
                "description":"Default camera move for edges without an explicit cameraMove when this format renders in canvas view. Added in 1.4."
+            },
+            "scrollView":{
+               "type":"boolean",
+               "default":false,
+               "description":"Offer vertical scroll view (1.20.0+): the work's panels in reading order, full width, one below the other. Players apply it on screens whose home format is this one: mobile-portrait on phones, tablet-portrait on tablets, whatever page sequence is active. Ignored on other formats in 1.20."
+            },
+            "scrollGap":{
+               "type":"number",
+               "minimum":0,
+               "maximum":0.5,
+               "default":0.05,
+               "description":"Vertical scroll view (1.20.0+): the gap between panels as a share of the strip width."
+            },
+            "startView":{
+               "type":"string",
+               "enum":[
+                  "ask",
+                  "page",
+                  "scroll"
+               ],
+               "default":"ask",
+               "description":"Vertical scroll view (1.20.0+): the view a new reader starts in when scroll view is offered. ask = players ask the reader. A reader's own remembered choice, and a link or host that names a view, win over it."
             }
          }
       },
@@ -3267,6 +3289,12 @@
             },
             "allowPanelView":{
                "type":"boolean"
+            },
+            "scrollGapBefore":{
+               "type":"number",
+               "minimum":0,
+               "maximum":2,
+               "description":"Vertical scroll view (1.20.0+): the gap above this panel as a share of the strip width; overrides FormatPreset.scrollGap. Players read the entry of the screen's home format, else mobile-portrait's."
             }
          }
       },
@@ -6142,7 +6170,8 @@
                      "download",
                      "widgetPlay",
                      "widgetOpen",
-                     "footnoteOpen"
+                     "footnoteOpen",
+                     "view_change"
                   ]
                },
                "uniqueItems":true

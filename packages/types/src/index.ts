@@ -824,7 +824,26 @@ export interface FormatPreset {
   defaultTransition?: Transition;
   /** Default camera move for edges without an explicit `cameraMove`. Since 1.4. */
   defaultCameraMove?: CameraMove;
+  /**
+   * Offer vertical scroll view (schema 1.20+, default false): the panels on the
+   * reader's path, full width, one below the other. Players apply it on screens
+   * whose home format is this one — `mobile-portrait` on phones,
+   * `tablet-portrait` on tablets — whatever page sequence is active. Other
+   * formats ignore it in 1.20.
+   */
+  scrollView?: boolean;
+  /** Vertical scroll view (schema 1.20+): the gap between panels as a share of the strip width, 0–0.5. @default 0.05 */
+  scrollGap?: number;
+  /**
+   * Vertical scroll view (schema 1.20+): the view a new reader starts in.
+   * `ask` lets the player ask. A reader's remembered choice, and a host or
+   * link that names a view, win over it. @default 'ask'
+   */
+  startView?: ScrollStartView;
 }
+
+/** `FormatPreset.startView` (schema 1.20+). */
+export type ScrollStartView = 'ask' | 'page' | 'scroll';
 
 export interface Settings {
   typography?: TypographySettings;
@@ -1730,6 +1749,12 @@ export interface PanelFormatView {
   minimalFocusRect?: NormalizedRect;
   allowPageView?: boolean;
   allowPanelView?: boolean;
+  /**
+   * Vertical scroll view (schema 1.20+): the gap above this panel as a share of
+   * the strip width, 0–2; overrides `FormatPreset.scrollGap`. Players read the
+   * entry of the screen's home format, else `mobile-portrait`'s.
+   */
+  scrollGapBefore?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1999,6 +2024,8 @@ export type TrackingEvent =
   | 'footnotes_toggle'
   /** Since 1.19.0: the reader switched Describe panels on or off. */
   | 'descriptions_toggle'
+  /** Since 1.20.0: the reader switched views (payload `{ from, to, source }`), e.g. into vertical scroll view. */
+  | 'view_change'
   | 'paywall_view'
   /** Reader acted on a paywall gate (purchase / subscribe / login / dismiss). Since 1.9.0; camelCase like the video events, matching the player's event name. */
   | 'paywallAction'

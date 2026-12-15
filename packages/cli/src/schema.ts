@@ -113,6 +113,7 @@ export function validateManifest(manifest: unknown, schemaVersion: string): Vali
     checkFontSemantics(m, errors);
     checkSfxSemantics(m, errors, warnings);
     checkDescriptionSemantics(m, errors, warnings);
+    checkScrollViewSemantics(m, warnings);
   }
 
   return { valid: valid === true && errors.length === 0, errors, warnings };
@@ -229,6 +230,55 @@ function checkDescriptionSemantics(
       }
     }
   });
+}
+
+/** Formats whose preset can offer vertical scroll view in 1.20: the home formats of phones and tablets. */
+const SCROLL_HOME_FORMATS = new Set(['mobile-portrait', 'tablet-portrait']);
+
+/**
+ * Vertical scroll view (schema 1.20): warnings only. `scrollView` on a format
+ * that is no device's home format is ignored by players; `scrollGap` /
+ * `startView` without `scrollView` have no effect; a panel's `scrollGapBefore`
+ * on a format that offers no scroll view is never read.
+ */
+function checkScrollViewSemantics(m: Record<string, unknown>, warnings: string[]): void {
+  const settings = m.settings as Record<string, unknown> | undefined;
+  const presets = (settings?.outputPresets && typeof settings.outputPresets === 'object'
+    ? settings.outputPresets
+    : {}) as Record<string, Record<string, unknown>>;
+  for (const [format, preset] of Object.entries(presets)) {
+    if (!preset || typeof preset !== 'object') continue;
+    const at = `/settings/outputPresets/${format}`;
+    if (preset.scrollView === true && !SCROLL_HOME_FORMATS.has(format)) {
+      warnings.push(`${at}/scrollView: players offer vertical scroll view only on mobile-portrait and tablet-portrait in 1.20 — ignored on "${format}".`);
+    }
+    if (preset.scrollView !== true && (preset.scrollGap !== undefined || preset.startView !== undefined)) {
+      warnings.push(`${at}: scrollGap / startView have no effect without scrollView: true.`);
+    }
+  }
+  const offered = new Set(Object.entries(presets).filter(([f, p]) => p?.scrollView === true && SCROLL_HOME_FORMATS.has(f)).map(([f]) => f));
+  const chapters = Array.isArray(m.chapters) ? (m.chapters as Record<string, unknown>[]) : [];
+  let stray = 0;
+  let firstStray = '';
+  chapters.forEach((chapter, ci) => {
+    const panels = (chapter?.panels && typeof chapter.panels === 'object' ? chapter.panels : {}) as Record<string, Record<string, unknown>>;
+    for (const [panelId, panel] of Object.entries(panels)) {
+      const views = panel?.formatViews as Record<string, Record<string, unknown>> | undefined;
+      if (!views || typeof views !== 'object') continue;
+      for (const [format, view] of Object.entries(views)) {
+        if (view?.scrollGapBefore === undefined) continue;
+        // tablet-portrait falls back to mobile-portrait's entry, so a phone entry counts when tablets offer it too.
+        const read = offered.has(format) || (format === 'mobile-portrait' && offered.has('tablet-portrait'));
+        if (!read) {
+          stray++;
+          if (!firstStray) firstStray = `/chapters/${ci}/panels/${panelId}/formatViews/${format}/scrollGapBefore`;
+        }
+      }
+    }
+  });
+  if (stray) {
+    warnings.push(`${firstStray}${stray > 1 ? ` (and ${stray - 1} more)` : ''}: scrollGapBefore on a format that offers no vertical scroll view is never read.`);
+  }
 }
 
 /**
