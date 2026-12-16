@@ -81,3 +81,16 @@ test('a phone entry counts when only tablets offer scroll view (tablets fall bac
   assert.deepEqual(r.errors, []);
   assert.equal(r.warnings.some((w) => w.includes('scrollGapBefore')), false, JSON.stringify(r.warnings));
 });
+
+test('accepts the balloon size settings and rejects an unknown size', () => {
+  const ok = manifest();
+  ok.settings.ui = { balloonSizeDefault: 'extra-large', showBalloonSizeToggle: false };
+  const r1 = validateManifest(ok, '1.20.0');
+  assert.deepEqual(r1.errors, []);
+  assert.equal(r1.valid, true);
+  const bad = manifest();
+  bad.settings.ui = { balloonSizeDefault: 'huge' };
+  const r2 = validateManifest(bad, '1.20.0');
+  assert.equal(r2.valid, false);
+  assert.ok(r2.errors.some((e) => e.path === '/settings/ui/balloonSizeDefault'), JSON.stringify(r2.errors));
+});

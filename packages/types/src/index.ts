@@ -804,7 +804,21 @@ export interface UIDefaults {
    * (`Panel.accessibility.audioAssetId`) play. Independent of the Voices toggle. @default false
    */
   descriptionsDefault?: boolean;
+  /**
+   * Balloon size a reader starts with in panel view (schema 1.20+), for low-vision readers:
+   * `large` keeps lettering at least 18 CSS px on screen, `extra-large` at least 26 px. Only in
+   * panel view on screens that are not phones. A reader's own choice wins once made. @default 'normal'
+   */
+  balloonSizeDefault?: BalloonSize;
+  /**
+   * Offer the reader's Balloon size switch on tablets and larger (schema 1.20+). `false`: no
+   * switch, `balloonSizeDefault` applies and a reader's stored choice is not used. @default true
+   */
+  showBalloonSizeToggle?: boolean;
 }
+
+/** `settings.ui.balloonSizeDefault` (schema 1.20+). */
+export type BalloonSize = 'normal' | 'large' | 'extra-large';
 
 export interface PreloadSettings {
   strategy?: PreloadStrategy;

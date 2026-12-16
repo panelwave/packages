@@ -2165,6 +2165,17 @@
                      "type":"boolean",
                      "default":false,
                      "description":"Initial state of the reader's Describe-panels toggle (schema 1.19+): whether spoken panel descriptions (Panel.accessibility.audioAssetId) play. Off by default; an audio-described edition sets it to true. Independent of the Voices toggle. A reader's own choice wins once made."
+                  },
+                  "balloonSizeDefault":{
+                     "type":"string",
+                     "enum":["normal", "large", "extra-large"],
+                     "default":"normal",
+                     "description":"Balloon size a reader starts with in panel view who has not picked one (schema 1.20+): `large` grows lettering to at least 18 CSS px on screen, `extra-large` to at least 26 px, for low-vision readers. Applies only in panel view on screens that are not phones (short side at least 600 CSS px); page, scroll and canvas view, phones and print keep normal balloons. A reader's own choice wins once made, unless showBalloonSizeToggle is false."
+                  },
+                  "showBalloonSizeToggle":{
+                     "type":"boolean",
+                     "default":true,
+                     "description":"Offer the reader's Balloon size switch (Normal / Large / Extra large) on tablets and larger (schema 1.20+). False: no switch, balloonSizeDefault applies, and a reader's stored choice is not used in this work."
                   }
                }
             },
