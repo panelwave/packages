@@ -804,7 +804,21 @@ export interface UIDefaults {
    * (`Panel.accessibility.audioAssetId`) play. Independent of the Voices toggle. @default false
    */
   descriptionsDefault?: boolean;
+  /**
+   * Balloon size a reader starts with in panel view (schema 1.20+), for low-vision readers:
+   * `large` keeps lettering at least 18 CSS px on screen, `extra-large` at least 26 px. Only in
+   * panel view on screens that are not phones. A reader's own choice wins once made. @default 'normal'
+   */
+  balloonSizeDefault?: BalloonSize;
+  /**
+   * Offer the reader's Balloon size switch on tablets and larger (schema 1.20+). `false`: no
+   * switch, `balloonSizeDefault` applies and a reader's stored choice is not used. @default true
+   */
+  showBalloonSizeToggle?: boolean;
 }
+
+/** `settings.ui.balloonSizeDefault` (schema 1.20+). */
+export type BalloonSize = 'normal' | 'large' | 'extra-large';
 
 export interface PreloadSettings {
   strategy?: PreloadStrategy;
@@ -824,7 +838,26 @@ export interface FormatPreset {
   defaultTransition?: Transition;
   /** Default camera move for edges without an explicit `cameraMove`. Since 1.4. */
   defaultCameraMove?: CameraMove;
+  /**
+   * Offer vertical scroll view (schema 1.20+, default false): the panels on the
+   * reader's path, full width, one below the other. Players apply it on screens
+   * whose home format is this one — `mobile-portrait` on phones,
+   * `tablet-portrait` on tablets — whatever page sequence is active. Other
+   * formats ignore it in 1.20.
+   */
+  scrollView?: boolean;
+  /** Vertical scroll view (schema 1.20+): the gap between panels as a share of the strip width, 0–0.5. @default 0.05 */
+  scrollGap?: number;
+  /**
+   * Vertical scroll view (schema 1.20+): the view a new reader starts in.
+   * `ask` lets the player ask. A reader's remembered choice, and a host or
+   * link that names a view, win over it. @default 'ask'
+   */
+  startView?: ScrollStartView;
 }
+
+/** `FormatPreset.startView` (schema 1.20+). */
+export type ScrollStartView = 'ask' | 'page' | 'scroll';
 
 export interface Settings {
   typography?: TypographySettings;
@@ -1730,6 +1763,12 @@ export interface PanelFormatView {
   minimalFocusRect?: NormalizedRect;
   allowPageView?: boolean;
   allowPanelView?: boolean;
+  /**
+   * Vertical scroll view (schema 1.20+): the gap above this panel as a share of
+   * the strip width, 0–2; overrides `FormatPreset.scrollGap`. Players read the
+   * entry of the screen's home format, else `mobile-portrait`'s.
+   */
+  scrollGapBefore?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1999,6 +2038,8 @@ export type TrackingEvent =
   | 'footnotes_toggle'
   /** Since 1.19.0: the reader switched Describe panels on or off. */
   | 'descriptions_toggle'
+  /** Since 1.20.0: the reader switched views (payload `{ from, to, source }`), e.g. into vertical scroll view. */
+  | 'view_change'
   | 'paywall_view'
   /** Reader acted on a paywall gate (purchase / subscribe / login / dismiss). Since 1.9.0; camelCase like the video events, matching the player's event name. */
   | 'paywallAction'
