@@ -1401,7 +1401,7 @@ export interface DisplayRoleStyle {
 export interface DisplayStyle {
   /** The heading face; roles refer to it as `heading`. @default "'Anton', 'Arial Narrow', sans-serif" */
   headingFont?: string;
-  /** The text face; roles refer to it as `text`. @default "'Libre Baskerville', Georgia, serif" */
+  /** The text face; roles refer to it as `text`. @default "'Crimson Text', Georgia, serif" */
   textFont?: string;
   /** Text colour. @default '#111111' */
   ink?: ColorHex;
