@@ -1,7 +1,7 @@
 {
    "$schema":"https://json-schema.org/draft/2020-12/schema",
    "$id":"https://panelwave.org/schema/1.0/panelwave.schema.json",
-   "title":"PanelWave Manifest 1.20.0",
+   "title":"PanelWave Manifest 1.21.0",
    "type":"object",
    "additionalProperties":false,
    "required":[
@@ -4674,7 +4674,8 @@
                "$ref":"#/$defs/Identifier"
             },
             "text":{
-               "$ref":"#/$defs/LocalizedString"
+               "$ref":"#/$defs/LocalizedString",
+               "description":"The balloon's words, per language: plain text, lettered as typed (never parsed as HTML); `\\n` is a line break. Since schema 1.21 two marks emphasize words: `**bold**` letters in the bold cut of the balloon font, `*italic*` in its italic cut (no change when the font is italic already), `***both***` in both. An opening mark is followed by a non-space and a closing mark preceded by one; asterisks inside a word (`f*ck`, `5*3`) or between two symbols (`#@*!`) and a mark without a partner letter as asterisks; `\\*` is a literal asterisk, `\\\\` a literal backslash. Marks nest and may span line breaks. Nothing else is markup. Each language carries its own marks. Players before 1.21 letter the marks as typed."
             },
             "audioAssetId":{
                "$ref":"#/$defs/Identifier",

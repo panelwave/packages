@@ -114,6 +114,7 @@ export function validateManifest(manifest: unknown, schemaVersion: string): Vali
     checkSfxSemantics(m, errors, warnings);
     checkDescriptionSemantics(m, errors, warnings);
     checkScrollViewSemantics(m, warnings);
+    checkBalloonMarkSemantics(m, warnings);
   }
 
   return { valid: valid === true && errors.length === 0, errors, warnings };
@@ -279,6 +280,102 @@ function checkScrollViewSemantics(m: Record<string, unknown>, warnings: string[]
   if (stray) {
     warnings.push(`${firstStray}${stray > 1 ? ` (and ${stray - 1} more)` : ''}: scrollGapBefore on a format that offers no vertical scroll view is never read.`);
   }
+}
+
+/**
+ * Bold and italic in balloon text (schema 1.21): a warning for every balloon
+ * text (each locale, in panels and panel variants) with an asterisk that could
+ * open or close a mark but found no partner. Players letter it as typed,
+ * which is rarely what the author meant. Asterisks inside a word or between
+ * two symbols (f*ck, #@*!), lone spaced ones and `\*` are literal by rule and
+ * never warned about.
+ */
+function checkBalloonMarkSemantics(m: Record<string, unknown>, warnings: string[]): void {
+  const checkBubbles = (bubbles: unknown, at: string): void => {
+    if (!Array.isArray(bubbles)) return;
+    bubbles.forEach((bubble: Record<string, unknown>, bi: number) => {
+      const text = bubble?.text;
+      const entries: Array<[string, unknown]> =
+        typeof text === 'string' ? [['', text]] : text && typeof text === 'object' ? Object.entries(text) : [];
+      for (const [locale, value] of entries) {
+        if (typeof value !== 'string' || !value.includes('*')) continue;
+        const unpaired = unpairedBalloonMarks(value);
+        if (!unpaired) continue;
+        const path = `${at}/${bi}/text${locale ? `/${locale}` : ''}`;
+        warnings.push(
+          `${path}: ${unpaired === 1 ? 'an asterisk' : `${unpaired} asterisks`} without a partner ${unpaired === 1 ? 'letters' : 'letter'} as typed — close the mark (**bold**, *italic*) or write \\* for a literal asterisk.`
+        );
+      }
+    });
+  };
+  const chapters = Array.isArray(m.chapters) ? (m.chapters as Record<string, unknown>[]) : [];
+  chapters.forEach((chapter, ci) => {
+    const panels = (chapter?.panels && typeof chapter.panels === 'object' ? chapter.panels : {}) as Record<string, Record<string, unknown>>;
+    for (const [panelId, panel] of Object.entries(panels)) {
+      if (!panel || typeof panel !== 'object') continue;
+      const at = `/chapters/${ci}/panels/${panelId}`;
+      checkBubbles(panel.speechBubbles, `${at}/speechBubbles`);
+      const variants = Array.isArray(panel.variants) ? (panel.variants as Record<string, unknown>[]) : [];
+      variants.forEach((variant, vi) => {
+        const overrides = variant?.overrides as Record<string, unknown> | undefined;
+        checkBubbles(overrides?.speechBubbles, `${at}/variants/${vi}/overrides/speechBubbles`);
+      });
+    }
+  });
+}
+
+const MARK_SPACE = /\s/;
+const MARK_WORD = /[\p{L}\p{N}]/u;
+
+function markCharKind(ch: string): 'space' | 'word' | 'symbol' {
+  if (ch === '' || MARK_SPACE.test(ch)) return 'space';
+  return MARK_WORD.test(ch) ? 'word' : 'symbol';
+}
+
+/**
+ * Number of asterisks in balloon text that could open or close a mark but
+ * found no partner. The same pairing as the player's balloon-markup.ts: an
+ * opener is followed by a non-space, a closer preceded by one, asterisks with
+ * word characters (or symbols) on both sides are literal, `\*` and `\\` are
+ * escapes; a closer pairs with the nearest opener, two asterisks on both sides
+ * make bold, otherwise italic.
+ */
+export function unpairedBalloonMarks(source: string): number {
+  interface Mark { count: number; canOpen: boolean; canClose: boolean }
+  const marks: Mark[] = [];
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === '\\' && (source[i + 1] === '*' || source[i + 1] === '\\')) {
+      i += 2;
+      continue;
+    }
+    if (ch !== '*') {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (source[end] === '*') end++;
+    const before = markCharKind(i > 0 ? source[i - 1] : '');
+    const after = markCharKind(end < source.length ? source[end] : '');
+    const literal = (before === 'word' && after === 'word') || (before === 'symbol' && after === 'symbol');
+    marks.push({ count: end - i, canOpen: !literal && after !== 'space', canClose: !literal && before !== 'space' });
+    i = end;
+  }
+  const openers: Mark[] = [];
+  for (const mark of marks) {
+    if (mark.canClose) {
+      while (mark.count > 0 && openers.length > 0) {
+        const opener = openers[openers.length - 1];
+        const use = opener.count >= 2 && mark.count >= 2 ? 2 : 1;
+        opener.count -= use;
+        mark.count -= use;
+        if (opener.count === 0) openers.pop();
+      }
+    }
+    if (mark.count > 0 && mark.canOpen) openers.push(mark);
+  }
+  return marks.reduce((sum, mark) => sum + (mark.count > 0 && (mark.canOpen || mark.canClose) ? mark.count : 0), 0);
 }
 
 /**

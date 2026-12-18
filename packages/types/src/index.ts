@@ -1535,6 +1535,16 @@ export interface BoundingBox {
 export interface SpeechBubble {
   id: Identifier;
   characterId?: Identifier;
+  /**
+   * The words, per locale. Plain text: line breaks are kept, nothing is HTML.
+   * Since 1.21.0 `**bold**`, `*italic*` and `***both***` letter in the bold /
+   * italic cut of the balloon font (italic only shows when the balloon font is
+   * not italic already). An opener is followed by a non-space, a closer
+   * preceded by one; asterisks inside a word or between two symbols (`f*ck`,
+   * `#@*!`) and asterisks without a partner letter as typed; `\*` is a literal
+   * asterisk, `\\` a literal backslash. Marks nest and may span line breaks;
+   * nothing else is markup. Older players letter the marks as typed.
+   */
   text: LocalizedString;
   audioAssetId?: Identifier;
   shape: BoundingBox;
