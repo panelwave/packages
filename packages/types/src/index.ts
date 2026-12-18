@@ -776,6 +776,16 @@ export interface TypographySettings {
    * format default -> sfx_style -> sfxStyles[styleRef] -> the layer's style.
    */
   sfxStyles?: Record<string, SfxStyleOverride>;
+  /** The work's base style for text blocks (schema 1.22+): usually two typefaces and three colours. */
+  display_style?: DisplayStyle;
+  /**
+   * The work's named designs for text blocks (schema 1.22+) — its text panel
+   * sheet — referenced by DisplayTextLayer.styleRef. The built-in names are the
+   * eight purposes (chapter, part, quote, intertitle, dedication, end, credits,
+   * note). Cascade: format default -> display_style -> displayStyles[styleRef]
+   * -> the layer's style; `roles` merge per role.
+   */
+  displayStyles?: Record<string, DisplayStyleOverride>;
 }
 
 export interface UIDefaults {
@@ -1331,6 +1341,157 @@ export interface SfxLayer extends LayerCommon {
   alt?: LocalizedString;
 }
 
+// ---------------------------------------------------------------------------
+// Text blocks and text panels (schema 1.22+)
+// ---------------------------------------------------------------------------
+
+/** The roles of a text block, in their default stacking order. */
+export type DisplayRole = 'kicker' | 'title' | 'subtitle' | 'body' | 'attribution' | 'number';
+
+/** What a text block is. Drives the accessible markup and the chapter-divider rule, not the looks. */
+export type DisplayPurpose = 'chapter' | 'part' | 'quote' | 'intertitle' | 'dedication' | 'end' | 'credits' | 'note';
+
+/**
+ * How one role of a text block is set (schema 1.22+). Lengths in em are
+ * multiples of the role's own font size.
+ */
+export interface DisplayRoleStyle {
+  /** `heading` (the design's headingFont), `text` (its textFont) or a CSS font-family list. */
+  font?: string;
+  /** Font size as a multiple of the unit (0.05 … 4). The role with size 1 is the one the eye lands on. */
+  size?: number;
+  case?: 'none' | 'upper' | 'lower';
+  /** Tracking, em (−0.1 … 1). */
+  letterSpacing?: number;
+  /** Line distance as a multiple of the role's font size (0.7 … 2). */
+  lineHeight?: number;
+  /** `ink`, `accent`, `ground` (the design's colours) or a colour. */
+  color?: 'ink' | 'accent' | 'ground' | ColorHex;
+  opacity?: number;
+  /** `balance`: even lines. `pretty`: running text without a lone last word. `fit`: every line fills the width. */
+  wrap?: 'balance' | 'pretty' | 'fit';
+  /** Longest line as a share of the box's inner width (0.2 … 1). */
+  measure?: number;
+  /** At most this many lines (1 … 40); the type gets smaller rather than breaking into more. */
+  maxLines?: number;
+  /** Overrides the design's alignment for this role. */
+  align?: 'start' | 'center' | 'end';
+  /** Outline colour, drawn behind the fill. */
+  strokeColor?: ColorHex;
+  /** Outline width, em (0 … 0.3). */
+  strokeWidth?: number;
+  /** Shadow colour (#rgb, #rrggbb or #rrggbbaa). Absent = no shadow. */
+  shadowColor?: string;
+  /** Shadow offset to the right, em (−0.5 … 0.5). */
+  shadowX?: number;
+  /** Shadow offset downward, em (−0.5 … 0.5). */
+  shadowY?: number;
+  /** Shadow blur, em (0 … 0.5). */
+  shadowBlur?: number;
+  /** Extension fields. */
+  [extension: `x-${string}`]: unknown;
+}
+
+/**
+ * How a text block is set (schema 1.22+). Every field is optional: an absent
+ * field inherits from the level above, the format defaults apply last. The
+ * unit is the font size of a role with `size` 1; the consumer finds the
+ * largest unit for which the stack of roles fits the box.
+ */
+export interface DisplayStyle {
+  /** The heading face; roles refer to it as `heading`. @default "'Anton', 'Arial Narrow', sans-serif" */
+  headingFont?: string;
+  /** The text face; roles refer to it as `text`. @default "'Libre Baskerville', Georgia, serif" */
+  textFont?: string;
+  /** Text colour. @default '#111111' */
+  ink?: ColorHex;
+  /** Background colour of the box. @default '#FFFFFF' */
+  ground?: ColorHex;
+  /** The one highlight colour. @default '#C8102E' */
+  accent?: ColorHex;
+  /** Second ground colour: a gradient from `ground` to `ground2`. */
+  ground2?: ColorHex;
+  /** Gradient direction in degrees; 90 = top to bottom. @default 90 */
+  groundAngle?: number;
+  /** An image of the catalog behind the type, cover-fitted. */
+  groundAssetId?: Identifier;
+  /** Point of the ground image that stays in view (0 … 1). @default 0.5 */
+  groundFocusX?: number;
+  /** @default 0.5 */
+  groundFocusY?: number;
+  /** With a ground image: how much of the ground colour lies over it (0 … 1). @default 0.5 */
+  groundDim?: number;
+  /** 0 = no ground (a text block over artwork). @default 1 */
+  groundOpacity?: number;
+  /** @default 'center' */
+  align?: 'start' | 'center' | 'end';
+  /** @default 'middle' */
+  valign?: 'top' | 'middle' | 'bottom';
+  /** Margin as a share of the box's short side (0 … 0.3). @default 0.08 */
+  padding?: number;
+  /** Space between roles, em (0 … 3). @default 0.6 */
+  gap?: number;
+  /** Stacking order; roles missing from the list follow in the default order. */
+  order?: DisplayRole[];
+  /** The largest unit as a share of the box's short side (0.02 … 0.6). @default 0.22 */
+  maxUnit?: number;
+  /** A line in the accent colour after this role. @default 'none' */
+  rule?: 'none' | DisplayRole;
+  /** Length of the rule as a share of the line width (0 … 1). @default 0.12 */
+  ruleWidth?: number;
+  /** Thickness of the rule, em (0 … 0.2). @default 0.03 */
+  ruleWeight?: number;
+  /** A line around the box, em (0 … 0.1). @default 0 */
+  frameWeight?: number;
+  /** Distance of the frame from the edge, share of the short side (0 … 0.2). @default 0.04 */
+  frameInset?: number;
+  /** Quotation marks around the body, in the marks of the language. @default 'none' */
+  quoteMarks?: 'none' | 'inline' | 'hang' | 'big';
+  /** `behind`: the number role stands large behind the stack. @default 'flow' */
+  numberPlace?: 'flow' | 'behind';
+  /** @default 0.12 */
+  numberOpacity?: number;
+  /** How the text appears when its panel is shown; never with reduced motion or in print. @default 'none' */
+  enter?: 'none' | 'fade' | 'rise' | 'lines';
+  /** @default 400 */
+  enterMs?: number;
+  /** The look of each role. */
+  roles?: Partial<Record<DisplayRole, DisplayRoleStyle>>;
+  /** Extension fields. */
+  [extension: `x-${string}`]: unknown;
+}
+
+/** A diff over a resolved text block style: the same fields, only the ones that differ; `roles` merge per role. */
+export type DisplayStyleOverride = DisplayStyle;
+
+/**
+ * A text block (schema 1.22+): words set as strong typography, given by role
+ * and fitted to the box — there is no font size. A panel without an image or
+ * video layer whose text block has no box (`x`, `y`, `width`, `height` absent)
+ * is a TEXT PANEL: it takes the box of the view (the viewport, the page frame,
+ * strip width × `stripHeight`, the canvas rectangle). Placeholders
+ * `{chapter.number}`, `{chapter.number:roman}`, `{chapter.number:00}`,
+ * `{chapter.title}`, `{work.title}` are resolved per language by the consumer;
+ * `\{` is a literal brace. Every role accepts `**bold**` and `*italic*`.
+ */
+export interface DisplayTextLayer extends LayerCommon {
+  kind: 'displayText';
+  /** The words by role, each per language. At least one role. */
+  texts: Partial<Record<DisplayRole, LocalizedString>>;
+  purpose?: DisplayPurpose;
+  /** Key of a named design in settings.typography.displayStyles; absent or unknown = the base style. */
+  styleRef?: Identifier;
+  /** This text block's own changes, as a diff over the resolved style. */
+  style?: DisplayStyleOverride;
+  /** Height of a text panel in vertical scroll view, × the strip width (0.2 … 3). @default 1 */
+  stripHeight?: number;
+  /**
+   * The block read aloud: an audio item with one variant per language. Plays as the first voice line of its panel
+   * while Voices is on; on a text panel without a spoken description also for Describe panels, never twice.
+   */
+  audioAssetId?: Identifier;
+}
+
 export interface PluginLayer extends LayerCommon {
   kind: 'plugin';
   plugin: PluginInstance;
@@ -1471,7 +1632,8 @@ export type Layer =
   | VideoPlayerLayer
   | ScrollTextLayer
   | IframeLayer
-  | SfxLayer;
+  | SfxLayer
+  | DisplayTextLayer;
 
 // ---------------------------------------------------------------------------
 // Audio tracks
@@ -1900,6 +2062,12 @@ export interface Panel {
 export interface Chapter {
   id: Identifier;
   title?: LocalizedString;
+  /**
+   * Whether the chapter counts in the chapter numbering (schema 1.22+). `false`
+   * for a prologue or an interlude: skipped when `{chapter.number}` is counted,
+   * and `{chapter.number}` is empty in it. @default true
+   */
+  numbered?: boolean;
   pages?: Page[];
   panels: Record<Identifier, Panel>;
   sequenceAudioTracks?: SequenceAudioTrack[];
