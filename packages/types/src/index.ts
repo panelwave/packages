@@ -2064,8 +2064,9 @@ export interface Chapter {
   title?: LocalizedString;
   /**
    * Whether the chapter counts in the chapter numbering (schema 1.22+). `false`
-   * for a prologue or an interlude: skipped when `{chapter.number}` is counted,
-   * and `{chapter.number}` is empty in it. @default true
+   * for a prologue or an interlude: skipped when `{chapter.number}` is counted;
+   * in it a text block role that names a `{chapter.number…}` placeholder is left
+   * out whole. @default true
    */
   numbered?: boolean;
   pages?: Page[];
