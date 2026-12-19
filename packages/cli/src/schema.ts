@@ -115,6 +115,7 @@ export function validateManifest(manifest: unknown, schemaVersion: string): Vali
     checkDescriptionSemantics(m, errors, warnings);
     checkScrollViewSemantics(m, warnings);
     checkBalloonMarkSemantics(m, warnings);
+    checkDisplayTextSemantics(m, errors, warnings);
   }
 
   return { valid: valid === true && errors.length === 0, errors, warnings };
@@ -161,6 +162,114 @@ function checkSfxSemantics(
       const styleRef = layer.styleRef;
       if (typeof styleRef === 'string' && !Object.prototype.hasOwnProperty.call(styles, styleRef)) {
         warnings.push(`${at}/${li}/styleRef: no style "${styleRef}" in settings.typography.sfxStyles — players draw the work's base style.`);
+      }
+    });
+  };
+
+  const chapters = Array.isArray(m.chapters) ? (m.chapters as Record<string, unknown>[]) : [];
+  chapters.forEach((chapter, ci) => {
+    const panels = (chapter?.panels && typeof chapter.panels === 'object' ? chapter.panels : {}) as Record<string, Record<string, unknown>>;
+    for (const [panelId, panel] of Object.entries(panels)) {
+      if (!panel || typeof panel !== 'object') continue;
+      const at = `/chapters/${ci}/panels/${panelId}`;
+      checkLayers(panel.layers, `${at}/layers`);
+      const variants = Array.isArray(panel.variants) ? (panel.variants as Record<string, unknown>[]) : [];
+      variants.forEach((variant, vi) => {
+        const overrides = variant?.overrides as Record<string, unknown> | undefined;
+        checkLayers(overrides?.layers, `${at}/variants/${vi}/overrides/layers`);
+      });
+    }
+  });
+}
+
+/** The placeholders a text block may use (schema 1.22); `chapter.number` also takes the formats `roman` and `00`. */
+const DISPLAY_PLACEHOLDERS = new Set(['chapter.number', 'chapter.number:roman', 'chapter.number:00', 'chapter.title', 'work.title']);
+
+/**
+ * The `{…}` groups of a text block text that are no placeholder (schema 1.22),
+ * in order. A brace preceded by a backslash (`\{`) is literal; any other
+ * `{name}` that is not one of `{chapter.number}`, `{chapter.number:roman}`,
+ * `{chapter.number:00}`, `{chapter.title}`, `{work.title}` is shown as typed.
+ */
+export function unknownDisplayPlaceholders(source: string): string[] {
+  const unknown: string[] = [];
+  const pattern = /\{([^{}\n]*)\}/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(source)) !== null) {
+    if (match.index > 0 && source[match.index - 1] === '\\') continue;
+    if (!DISPLAY_PLACEHOLDERS.has(match[1])) unknown.push(match[0]);
+  }
+  return unknown;
+}
+
+/**
+ * Text blocks (schema 1.22): an `audioAssetId` must name an audio item and a
+ * `groundAssetId` (on the layer's style, the base style or a named design) an
+ * image item of the catalog (errors — a player has nothing to play or draw).
+ * Warnings: a `styleRef` that names no design of settings.typography.
+ * displayStyles (players draw the base style) and a `{…}` that is no
+ * placeholder (players show it as typed). Layers inside panel variants are
+ * checked too.
+ */
+function checkDisplayTextSemantics(
+  m: Record<string, unknown>,
+  errors: ValidationResult['errors'],
+  warnings: string[]
+): void {
+  const assets = m.assets as Record<string, unknown> | undefined;
+  const catalog = Array.isArray(assets?.catalog) ? (assets!.catalog as Record<string, unknown>[]) : [];
+  const categoryOf = new Map<string, unknown>();
+  for (const item of catalog) {
+    if (item && typeof item.id === 'string') categoryOf.set(item.id, item.category);
+  }
+  const settings = m.settings as Record<string, unknown> | undefined;
+  const typography = settings?.typography as Record<string, unknown> | undefined;
+  const designs = (typography?.displayStyles && typeof typography.displayStyles === 'object' ? typography.displayStyles : {}) as Record<string, unknown>;
+
+  const checkAsset = (id: unknown, at: string, category: 'image' | 'audio', what: string): void => {
+    if (typeof id !== 'string') return;
+    if (!categoryOf.has(id)) {
+      errors.push({ path: at, message: `${what} references unknown asset "${id}"`, keyword: 'displayText' });
+    } else if (categoryOf.get(id) !== category) {
+      errors.push({
+        path: at,
+        message: `${what} references asset "${id}" of category "${String(categoryOf.get(id))}" — it must be an ${category} item`,
+        keyword: 'displayText',
+      });
+    }
+  };
+  const checkGround = (style: unknown, at: string): void => {
+    if (!style || typeof style !== 'object') return;
+    checkAsset((style as Record<string, unknown>).groundAssetId, `${at}/groundAssetId`, 'image', 'text block ground');
+  };
+
+  checkGround(typography?.display_style, '/settings/typography/display_style');
+  for (const [name, design] of Object.entries(designs)) {
+    checkGround(design, `/settings/typography/displayStyles/${name}`);
+  }
+
+  const checkLayers = (layers: unknown, at: string): void => {
+    if (!Array.isArray(layers)) return;
+    layers.forEach((layer: Record<string, unknown>, li: number) => {
+      if (!layer || layer.kind !== 'displayText') return;
+      const here = `${at}/${li}`;
+      checkAsset(layer.audioAssetId, `${here}/audioAssetId`, 'audio', 'text block voice');
+      checkGround(layer.style, `${here}/style`);
+      const styleRef = layer.styleRef;
+      if (typeof styleRef === 'string' && !Object.prototype.hasOwnProperty.call(designs, styleRef)) {
+        warnings.push(`${here}/styleRef: no design "${styleRef}" in settings.typography.displayStyles — players draw the work's base style.`);
+      }
+      const texts = (layer.texts && typeof layer.texts === 'object' ? layer.texts : {}) as Record<string, unknown>;
+      for (const [role, text] of Object.entries(texts)) {
+        if (!text || typeof text !== 'object') continue;
+        for (const [locale, value] of Object.entries(text as Record<string, unknown>)) {
+          if (typeof value !== 'string' || !value.includes('{')) continue;
+          const unknown = unknownDisplayPlaceholders(value);
+          if (unknown.length === 0) continue;
+          warnings.push(
+            `${here}/texts/${role}/${locale}: ${unknown.join(', ')} ${unknown.length === 1 ? 'is no placeholder and shows' : 'are no placeholders and show'} as typed — use {chapter.number}, {chapter.title} or {work.title}, or write \\{ for a literal brace.`
+          );
+        }
       }
     });
   };
