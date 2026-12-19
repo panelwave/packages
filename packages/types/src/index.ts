@@ -1421,7 +1421,7 @@ export interface DisplayStyle {
   groundFocusY?: number;
   /** With a ground image: how much of the ground colour lies over it (0 … 1). @default 0.5 */
   groundDim?: number;
-  /** 0 = no ground (a text block over artwork). @default 1 */
+  /** 0 = no ground. @default 1; 0 for a text block with a box of its own (over artwork) */
   groundOpacity?: number;
   /** @default 'center' */
   align?: 'start' | 'center' | 'end';
@@ -1433,7 +1433,7 @@ export interface DisplayStyle {
   gap?: number;
   /** Stacking order; roles missing from the list follow in the default order. */
   order?: DisplayRole[];
-  /** The largest unit as a share of the box's short side (0.02 … 0.6). @default 0.22 */
+  /** The largest unit as a share of the box's short side (0.02 … 0.6). @default 0.22; a block with a box of its own takes it from its own `style` only */
   maxUnit?: number;
   /** A line in the accent colour after this role. @default 'none' */
   rule?: 'none' | DisplayRole;
