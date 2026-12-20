@@ -1,7 +1,7 @@
 {
    "$schema":"https://json-schema.org/draft/2020-12/schema",
    "$id":"https://panelwave.org/schema/1.0/panelwave.schema.json",
-   "title":"PanelWave Manifest 1.22.0",
+   "title":"PanelWave Manifest 1.23.0",
    "type":"object",
    "additionalProperties":false,
    "required":[
@@ -2057,6 +2057,10 @@
                      "$ref":"#/$defs/PanelBorderStyle",
                      "description":"The work's panel border: the line players draw around every panel in page, panel and canvas view (and that print exports show). Panel.border overrides it field by field. Fields left out use the format default (#000000, thickness 2, solid, radius 0); a work without this object gets that default too (since 1.14.0 — players before 1.14 drew no configured border)."
                   },
+                  "reading_arrow_style":{
+                     "$ref":"#/$defs/ReadingArrowStyle",
+                     "description":"How this work's reading arrows look (schema 1.23+): Page.readingArrows on every page share one look. Fields left out use the format defaults."
+                  },
                   "gutter_width":{
                      "type":"integer",
                      "minimum":0,
@@ -2385,6 +2389,15 @@
                   "$ref":"#/$defs/Identifier"
                },
                "uniqueItems":true
+            },
+            "readingArrows":{
+               "type":"array",
+               "maxItems":100,
+               "uniqueItems":true,
+               "items":{
+                  "$ref":"#/$defs/ReadingArrow"
+               },
+               "description":"Arrows on this page that lead from a panel to the next one (schema 1.23+), for layouts where the order is unclear. Drawn only where a whole page is shown: page view and print. Never in panel view, vertical scroll view or canvas view. They are part of the page, like the panel borders: no pointer events, hidden from assistive technology (the order itself is readingOrder), and drawn above all panels. Their look is settings.typography.reading_arrow_style. Players before 1.23 ignore them."
             },
             "visual":{
                "type":"object",
@@ -3231,6 +3244,99 @@
                "minimum":0,
                "maximum":200,
                "description":"Corner radius in frame px (1.14.0+); rounds the line and clips the artwork's corners, also when the panel has no line. Default 0."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ReadingArrow":{
+         "title":"Reading Arrow",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"An arrow that leads from one panel of a page to the next (schema 1.23+). THE TARGET is not stored: it is the panel that follows `from` in this page's readingOrder (in the placements' order when the page has none); only panels placed on the page count. An arrow can therefore never contradict the order. An entry whose panel is not placed on this page, or that has no following panel, is ignored; of two entries with the same `from` the first counts. ON BRANCHING PAGES an arrow never shows a path the reader has not chosen: it is drawn only while its own panel is shown, skips the panels the reader decided against, and is not drawn while the panel it would lead to is still hidden behind an open choice. Print and other output without a reader draws every arrow. THE AUTOMATIC PLACE is computed from the two frames (a tilted panel counts with the bounding box of its turned frame). Side by side (the vertical ranges overlap by at least 25 % of the lower of the two heights and one frame lies wholly beside the other): the middle of the gap, at the middle of the shared range, pointing left or right. One above the other: the same with the axes swapped, pointing down or up. Anything else: on the line between the two centres, halfway between leaving the one frame and entering the other but at most one arrow length from the first, pointing along that line. The whole arrow stays inside the bounding box of the page's frames.",
+         "required":[
+            "from"
+         ],
+         "properties":{
+            "from":{
+               "$ref":"#/$defs/Identifier",
+               "description":"The panel the arrow leaves."
+            },
+            "offset":{
+               "type":"array",
+               "minItems":2,
+               "maxItems":2,
+               "items":{
+                  "type":"number",
+                  "minimum":-1,
+                  "maximum":1
+               },
+               "description":"[dx, dy]: how far the arrow is moved from its automatic place, as fractions of the page width and height. Default [0, 0]."
+            },
+            "angle":{
+               "type":"number",
+               "minimum":-180,
+               "maximum":180,
+               "description":"The direction the arrow points, in degrees clockwise from 'to the right': 0 right, 90 down, 180 left, -90 up. Absent: the automatic direction towards the next panel."
+            },
+            "scale":{
+               "type":"number",
+               "minimum":0.5,
+               "maximum":3,
+               "default":1,
+               "description":"Factor on the work's arrow size (ReadingArrowStyle.size) for this arrow."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ReadingArrowStyle":{
+         "title":"Reading Arrow Style",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"The look shared by all reading arrows of a work (schema 1.23+).",
+         "properties":{
+            "shape":{
+               "type":"string",
+               "enum":["arrow", "chevron", "triangle"],
+               "default":"arrow",
+               "description":"arrow: a shaft with a head. chevron: an angle bracket without a shaft, for tight layouts. triangle: a solid pointer."
+            },
+            "line":{
+               "type":"string",
+               "enum":["clean", "hand-drawn"],
+               "default":"clean",
+               "description":"clean: straight edges. hand-drawn: the outline wobbles like a pen line; consumers seed it with the arrow's `from` id, so every render draws the same arrow."
+            },
+            "size":{
+               "type":"number",
+               "minimum":1,
+               "maximum":10,
+               "default":3.5,
+               "description":"Length of an arrow as a percentage of the page's shorter side. It scales with the page; on screen players keep it at 14 CSS px or more, print has no floor."
+            },
+            "color":{
+               "$ref":"#/$defs/ColorHex",
+               "default":"#ffffff",
+               "description":"Fill colour."
+            },
+            "outlineColor":{
+               "$ref":"#/$defs/ColorHex",
+               "default":"#000000",
+               "description":"Outline colour."
+            },
+            "outlineWidth":{
+               "type":"number",
+               "minimum":0,
+               "maximum":10,
+               "default":2,
+               "description":"Outline width in px of the page's output-format frame, like PanelBorderStyle.thickness. The outline lies outside the fill. 0 = no outline."
             }
          },
          "patternProperties":{
