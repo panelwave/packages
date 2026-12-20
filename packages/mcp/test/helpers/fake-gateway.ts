@@ -86,6 +86,8 @@ interface Asset {
   filename: string;
   hash: string;
   folderIds: string[];
+  /** Hashes of the versions, oldest first; the last one is in use unless `hash` says otherwise. */
+  versions?: string[];
 }
 
 export interface Call {
@@ -105,6 +107,8 @@ export class FakeGateway {
   /** tool name → error body to answer once. */
   failOnce = new Map<string, { code: string; message: string }>();
   aborted: string[] = [];
+  /** A server from before asset versions: it ignores replaceAssetId. */
+  knowsReplacing = true;
 
   constructor(private readonly s3: MockS3) {}
 
@@ -118,8 +122,18 @@ export class FakeGateway {
     return id;
   }
 
-  private ok(data: Record<string, unknown>): RemoteResult {
-    return { content: [{ type: 'text', text: 'ok' }], structuredContent: data };
+  /** The asset a call replaces the file of; undefined for a plain upload and on a server that does not know replacing. */
+  private target(args: Record<string, unknown>): Asset | undefined {
+    const ref = this.knowsReplacing ? args.replaceAssetId : undefined;
+    return ref === undefined ? undefined : this.assets.find((a) => a.id === ref || a.filename === ref);
+  }
+
+  private versionsOf(asset: Asset): string[] {
+    return asset.versions ?? [asset.hash];
+  }
+
+  private ok(data: Record<string, unknown>, text = 'ok'): RemoteResult {
+    return { content: [{ type: 'text', text }], structuredContent: data };
   }
 
   private err(code: string, message: string): RemoteResult {
@@ -136,13 +150,22 @@ export class FakeGateway {
     switch (name) {
       case 'pw_assets_begin_upload': {
         const hash = `sha256-${String(args.sha256).toLowerCase()}`;
+        const target = this.target(args);
+        if (args.replaceAssetId && this.knowsReplacing && !target) return this.err('NOT_FOUND', `No asset ${String(args.replaceAssetId)}`);
+        const replaces = target ? { replaceAssetId: target.id } : {};
+        const known = target ? this.versionsOf(target).indexOf(hash) + 1 : 0;
+        if (target && known) {
+          const current = target.hash === hash;
+          return this.ok({ mode: 'exists', assetId: target.id, ...replaces, version: known, current, kind: args.kind, hash, warnings: [] }, current ? `${String(args.filename)} is the file ${target.filename} uses already, version ${known} — nothing to upload.` : 'older');
+        }
         const hit = this.assets.find((a) => a.hash === hash);
+        if (hit && target) return this.err('CONFLICT', `${String(args.filename)} is in the library already, as the asset ${hit.filename} (${hit.id}).`);
         if (hit) return this.ok({ mode: 'exists', assetId: hit.id, kind: args.kind, hash, warnings: [] });
         const s3Key = `works/${String(args.workId)}/assets/${randomUUID()}/${String(args.filename)}`;
         if (Number(args.sizeBytes) >= MULTIPART_THRESHOLD) {
           const uploadId = randomUUID();
           this.pending.set(s3Key, { uploadId, filename: String(args.filename) });
-          return this.ok({ mode: 'multipart', uploadId, s3Key, partSize: PART_SIZE, partCount: Math.ceil(Number(args.sizeBytes) / PART_SIZE), kind: args.kind, hash, warnings: [] });
+          return this.ok({ mode: 'multipart', uploadId, s3Key, partSize: PART_SIZE, partCount: Math.ceil(Number(args.sizeBytes) / PART_SIZE), kind: args.kind, hash, ...replaces, warnings: [] });
         }
         this.pending.set(s3Key, { filename: String(args.filename) });
         return this.ok({
@@ -153,6 +176,7 @@ export class FakeGateway {
           s3Key,
           kind: args.kind,
           hash,
+          ...replaces,
           warnings: Number(args.sizeBytes) > 5 * 1024 * 1024 && args.kind === 'image' ? ['Images over 5 MB block publishing until an optimized variant exists.'] : [],
         });
       }
@@ -173,6 +197,18 @@ export class FakeGateway {
         if (!this.s3.discard && (sha !== String(args.sha256) || bytes.length !== Number(args.sizeBytes))) return this.err('PRECONDITION_FAILED', `Stored bytes do not match (${bytes.length} B, ${sha}).`);
         this.pending.delete(key);
         const hash = `sha256-${sha}`;
+        const target = this.target(args);
+        if (target) {
+          target.versions = [...this.versionsOf(target), hash];
+          Object.assign(target, { hash, filename: String(args.filename) });
+          const version = target.versions.length;
+          const measured = args.width !== undefined;
+          const affected = { panels: measured ? [{ panelId: 'p-1', chapterId: 'c-1', pageIds: ['pg-1'], changed: ['placement'], check: ['balloons'] }] : [], canvases: [] };
+          return this.ok(
+            { id: target.id, type: args.kind, filename: target.filename, status: 'processing', deduplicated: false, processing: true, version, versionCount: version, affected, ...(measured ? {} : { refitPending: true }), warnings: [] },
+            `Replaced: ${target.filename} (${target.id}), version ${version}.`,
+          );
+        }
         const dup = this.assets.find((a) => a.hash === hash);
         const asset = dup ?? { id: randomUUID(), filename: String(args.filename), hash, folderIds: args.folderId ? [String(args.folderId)] : [] };
         if (!dup) this.assets.push(asset);

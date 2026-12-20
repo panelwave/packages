@@ -125,7 +125,7 @@ The assistant asks before destructive steps such as deleting pages or panels.
 |------|--------------|
 | `pw_local_list_files` | Lists a folder: absolute path, size, mime type, kind, and for images the pixel dimensions with EXIF orientation applied. Supports a name glob such as `*.{png,jpg}`, subfolders and a limit. Files sort naturally, so `panel-2` comes before `panel-10`. |
 | `pw_local_read_text` | Reads a UTF-8 text file such as a script, `.fountain` screenplay or outline. Files over 1 MiB are cut and flagged `truncated`; `maxBytes` goes up to 5 MiB. Binary files are refused. |
-| `pw_local_upload_files` | Uploads images, videos, audio, fonts and documents (PDF, Office, OpenDocument, RTF, EPUB, ZIP — asset kind `file`) into a work's asset library, from a folder with an optional glob or from a list of paths. See below. |
+| `pw_local_upload_files` | Uploads images, videos, audio, fonts and documents (PDF, Office, OpenDocument, RTF, EPUB, ZIP — asset kind `file`) into a work's asset library, from a folder with an optional glob or from a list of paths. With `replaceAssetId` one file becomes the next version of an asset that exists. See below. |
 | `pw_local_import_pages` | Imports finished comic pages — page images, CBZ/ZIP archives and PDFs, e.g. an AI generator's chapter export — into a page import: files are classified by their bytes (tall images are webtoon strips the server cuts into pages), uploaded (big files in parts), unpacked on the server and panel detection is started. With `lettering: "editable"` the balloons painted into the pages are detected too and become editable PanelWave balloons. Continue with `pw_import_pages_status`, `pw_import_pages_update` and `pw_import_pages_finalize`. |
 | `pw_local_import_video` | Imports a video from this computer as a comic — one video panel per shot, a cast from the voices, timed balloons — with optional subtitle, transcript or screenplay files (SRT, WebVTT, ASS, TTML, SBV, Fountain, FDX, TXT) for the exact wording, names and translations. Needs the rights declaration (the assistant asks you). The video is uploaded in parts, the server checks it and reads the transcripts, and the tool returns the analysis cost; it never starts the paid analysis itself. Continue with `pw_import_video_analyze` (`confirmCost: true`), `pw_import_video_status`, `pw_import_video_update` and `pw_import_video_finalize`. |
 
@@ -143,6 +143,19 @@ Uploads go only to the https storage URLs the hosted server signs (plain http on
 - **Metadata.** Image width and height are read locally with EXIF orientation applied. Video duration and dimensions are filled in by PanelWave after transcoding.
 - **Folders and tags.** `folderName` files every upload into an asset-library folder and creates it when missing. Use `"Chapter 1/Panels"` for a nested folder. Files that were already in the library are added to the folder too. `tags` are stored on new assets.
 - **Progress.** The tool reports byte progress to clients that show it.
+
+### Replace the file of an asset
+
+For a new take of artwork that is in the work already, pass that one file in `paths` together with `replaceAssetId` (the asset's id, friendly id or file name):
+
+- The file becomes the next version of the asset. Every panel that uses the asset shows it, so nothing has to be attached again. The file before is kept as a version: `pw_assets_versions` lists them and `pw_assets_use_version` brings one back.
+- `refit` says what happens when the new picture has other proportions. `keep-frames` (the default) keeps every frame on the pages and covers it with the picture, `fit-frames` gives the frames the shape of the picture, `none` changes no layout. The result lists the panels that followed and what to look at there.
+- `note` is a line for the version list, such as "brighter sky".
+- A file the asset uses already is not uploaded again. A file that is an older version, or an asset of its own, is refused with a hint at what to do instead.
+- The asset keeps its folders and tags, so `folder`, `folderName`, `folderId` and `tags` cannot be combined with `replaceAssetId`.
+- Readers of a published work see the new file after the next publish.
+
+Leave `replaceAssetId` out for a different picture. That is an asset of its own.
 
 The result has one row per file with the status `uploaded`, `exists`, `failed` or `cancelled`, the asset id, and any warnings. An example warning is an image over 5 MB that needs an optimized variant before publishing.
 

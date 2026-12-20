@@ -28,7 +28,8 @@ Before doing anything, ask: what exists already (script, artwork, a work in Pane
    chapters with \`pw_chapters_create_from_outline\`.
 2. **Folder of panels → work.** Files are named by panel id (\`P017.png\`, \`P017-de-DE.png\`, \`P096-V2.png\`).
    \`pw_local_list_files\`, then \`pw_local_upload_files\` into one asset folder per chapter, then
-   \`pw_panels_attach_artwork\` by key. Uploads are deduplicated; rerunning is safe.
+   \`pw_panels_attach_artwork\` by key. Uploads are deduplicated; rerunning is safe. A new take of a picture
+   the work has already: \`pw_local_upload_files\` with that one file and \`replaceAssetId\`, nothing to attach again.
 3. **Finished pages → interactive work** (an AI generator's CBZ/PDF export, scans, lettered pages).
    \`pw_local_import_pages\` (lettering \`editable\` to make the painted balloons editable), \`pw_jobs_get\` until
    review, check \`pw_import_pages_status\`, fix with \`pw_import_pages_update\`, then \`pw_import_pages_finalize\`.

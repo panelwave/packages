@@ -324,6 +324,89 @@ describe('pw_local_upload_files — duplicates, folders, errors', () => {
   });
 });
 
+describe('pw_local_upload_files — a new file for an asset (replaceAssetId)', () => {
+  const before = png(800, 600, 0, 1);
+  let asset: string;
+  beforeEach(() => {
+    asset = gw.seedAsset(sha(before), 'gate.png');
+  });
+
+  it('uploads the file as the next version, with its size, the note and the layout choice', async () => {
+    const after = png(1000, 1000, 0, 2);
+    write('gate-2.png', after);
+    const { out, text } = await run({ paths: ['gate-2.png'], replaceAssetId: 'gate.png', note: 'brighter sky', refit: 'fit-frames' });
+    expect(out.files[0]).toMatchObject({ ok: true, status: 'uploaded', assetId: asset, version: 2, affected: { panels: [{ panelId: 'p-1', changed: ['placement'], check: ['balloons'] }] } });
+    expect(gw.called('pw_assets_begin_upload')[0].args).toMatchObject({ replaceAssetId: 'gate.png', sha256: sha(after) });
+    // the server resolved the name; the registration uses the id
+    expect(gw.called('pw_assets_complete_upload')[0].args).toMatchObject({ replaceAssetId: asset, note: 'brighter sky', refit: 'fit-frames', width: 1000, height: 1000, filename: 'gate-2.png' });
+    expect(gw.assets).toHaveLength(1);
+    expect(text).toContain(`Replaced: gate-2.png (${asset}), version 2.`);
+    expect(text).not.toContain('pw_panels_attach_artwork');
+  });
+
+  it('asks for a fresh URL for the same asset when storage refuses the presigned one', async () => {
+    write('new.png', png(10, 10, 0, 3));
+    s3.failures.set('/single/', [403]);
+    const { out } = await run({ paths: ['new.png'], replaceAssetId: asset });
+    expect(out.files[0]).toMatchObject({ ok: true, version: 2, attempts: 2 });
+    expect(gw.called('pw_assets_begin_upload').map((c) => c.args.replaceAssetId)).toEqual([asset, asset]);
+  });
+
+  it('sends a large video in parts and says that the layout follows later', async () => {
+    write('take-2.mp4', randomBytes(11 * MiB));
+    const { out } = await run({ paths: ['take-2.mp4'], replaceAssetId: asset });
+    expect(out.files[0]).toMatchObject({ ok: true, mode: 'multipart', version: 2, refitPending: true });
+    expect(gw.called('pw_assets_complete_upload')[0].args).toMatchObject({ replaceAssetId: asset });
+  });
+
+  it('uploads nothing when the asset has the file: in use is fine, an older version is named', async () => {
+    write('gate.png', before);
+    const same = await run({ paths: ['gate.png'], replaceAssetId: asset });
+    expect(same.out.files[0]).toMatchObject({ ok: true, status: 'exists', assetId: asset, version: 1, deduplicated: true });
+    expect(same.text).toContain('nothing to upload');
+
+    write('new.png', png(10, 10, 0, 4));
+    await run({ paths: ['new.png'], replaceAssetId: asset });
+    const older = await run({ paths: ['gate.png'], replaceAssetId: asset });
+    expect(older.out.files[0]).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+    expect(older.text).toContain(`pw_assets_use_version { assetId: "${asset}", version: 1 }`);
+    expect(s3.puts()).toHaveLength(1);
+  });
+
+  it('passes the refusal of a file that is another asset on', async () => {
+    const other = png(20, 20, 0, 5);
+    write('cover.png', other);
+    const id = gw.seedAsset(sha(other), 'cover.png');
+    const { out } = await run({ paths: ['cover.png'], replaceAssetId: asset });
+    expect(out.files[0]).toMatchObject({ ok: false, error: { code: 'CONFLICT', message: expect.stringContaining(id) } });
+  });
+
+  it('uploads nothing to a server that does not know replacing', async () => {
+    gw.knowsReplacing = false;
+    write('new.png', png(10, 10, 0, 6));
+    write('new.mp4', randomBytes(11 * MiB));
+    for (const file of ['new.png', 'new.mp4']) {
+      const { out } = await run({ paths: [file], replaceAssetId: asset });
+      expect(out.files[0]).toMatchObject({ ok: false, error: { code: 'PRECONDITION_FAILED', message: expect.stringContaining('cannot replace') } });
+    }
+    expect(s3.puts()).toHaveLength(0);
+    expect(gw.called('pw_assets_complete_upload')).toHaveLength(0);
+    expect(gw.aborted).toHaveLength(1); // the started multipart upload
+    expect(gw.assets).toHaveLength(1);
+  });
+
+  it('takes one file, without folder and tags; note and refit only with an asset', async () => {
+    write('a.png', png(10, 10, 0, 7));
+    write('b.png', png(10, 10, 0, 8));
+    const refused = async (args: Record<string, unknown>) => (await uploadFiles.call({ workId: WORK, ...args }, ctx())).structuredContent as { code: string; message: string };
+    expect(await refused({ paths: ['a.png', 'b.png'], replaceAssetId: asset })).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('Replacing takes one file') });
+    expect((await refused({ folder: '.', replaceAssetId: asset })).message).toContain('Replacing takes one file');
+    expect((await refused({ paths: ['a.png'], replaceAssetId: asset, folderName: 'Panels' })).message).toContain('keeps its folders and tags');
+    expect((await refused({ paths: ['a.png'], note: 'x' })).message).toContain('pass replaceAssetId too');
+    expect(gw.calls).toHaveLength(0);
+  });
+});
+
 describe('pw_local_upload_files — concurrency and progress', () => {
   it('keeps at most `concurrency` files in flight', async () => {
     for (let i = 1; i <= 6; i++) write(`c/p${i}.png`, png(10, 10, 0, i));

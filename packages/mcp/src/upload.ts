@@ -53,6 +53,17 @@ export async function remoteData(
   signal?: AbortSignal,
   sleepFn: (ms: number, signal?: AbortSignal) => Promise<void> = sleep,
 ): Promise<Record<string, unknown>> {
+  return (await remoteAnswer(call, name, args, signal, sleepFn)).data;
+}
+
+/** The structured result together with the sentences the hosted tool wrote about it. */
+async function remoteAnswer(
+  call: RemoteCaller,
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+  sleepFn: (ms: number, signal?: AbortSignal) => Promise<void> = sleep,
+): Promise<{ data: Record<string, unknown>; text: string }> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await remoteDataOnce(call, name, args, signal);
@@ -64,7 +75,7 @@ export async function remoteData(
   }
 }
 
-async function remoteDataOnce(call: RemoteCaller, name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+async function remoteDataOnce(call: RemoteCaller, name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<{ data: Record<string, unknown>; text: string }> {
   let res: RemoteResult;
   try {
     res = await call(name, args, signal);
@@ -80,13 +91,13 @@ async function remoteDataOnce(call: RemoteCaller, name: string, args: Record<str
     throw toBridgeError(e);
   }
   const body = (res.structuredContent ?? {}) as Record<string, unknown>;
+  const text = (res.content as Array<{ type?: string; text?: string }> | undefined)?.find((c) => c.type === 'text')?.text;
   if (res.isError) {
     const code = isBridgeErrorCode(body.code) ? body.code : 'INTERNAL';
-    const text = (res.content as Array<{ type?: string; text?: string }> | undefined)?.find((c) => c.type === 'text')?.text;
     const details = body.retryAfterMs !== undefined ? { ...((body.details as object | undefined) ?? {}), retryAfterMs: body.retryAfterMs } : body.details;
     throw new BridgeError(code, String(body.message ?? text ?? `${name} failed`), details);
   }
-  return body;
+  return { data: body, text: text ?? '' };
 }
 
 export interface UploadFile {
@@ -113,8 +124,22 @@ export interface UploadRow {
   mode?: 'single' | 'multipart';
   attempts?: number;
   processing?: boolean;
+  /** Replacing an asset's file: the version the file became (or is already). */
+  version?: number;
+  /** Replacing: the panels whose layout followed, and what to look at there. */
+  affected?: unknown;
+  /** Replacing: the layout follows once the server has measured the file (a video). */
+  refitPending?: boolean;
   warnings: string[];
   error?: { code: string; message: string };
+}
+
+/** The asset a file is the next version of. */
+export interface Replacement {
+  /** Asset id, friendly id or file name, as the hosted tools take it. */
+  assetId: string;
+  note?: string;
+  refit?: string;
 }
 
 export interface UploadOptions {
@@ -123,6 +148,10 @@ export interface UploadOptions {
   callRemote: RemoteCaller;
   folderId?: string;
   tags?: string[];
+  /** One file only: it becomes the next version of this asset instead of an asset of its own. */
+  replace?: Replacement;
+  /** Receives what the server says about the replacement. */
+  onReplaced?: (text: string) => void;
   skipDuplicates: boolean;
   concurrency: number;
   signal?: AbortSignal;
@@ -297,12 +326,30 @@ export async function uploadBatch(opts: UploadOptions): Promise<UploadRow[]> {
     const sha256 = p.sha256!;
     const { filename, mimeType } = row;
     const kind = row.kind!;
+    const { replace } = opts;
+    const beginArgs = { workId: opts.workId, filename, mimeType, sizeBytes: file.size, sha256, kind, ...(replace ? { replaceAssetId: replace.assetId } : {}) };
     let multipart: { uploadId: string; s3Key: string } | undefined;
     try {
-      const begin = await remoteData(opts.callRemote, 'pw_assets_begin_upload', { workId: opts.workId, filename, mimeType, sizeBytes: file.size, sha256, kind }, opts.signal);
+      const { data: begin, text: beginText } = await remoteAnswer(opts.callRemote, 'pw_assets_begin_upload', beginArgs, opts.signal);
       const beginWarnings = (begin.warnings as string[] | undefined) ?? [];
       row.warnings.push(...beginWarnings);
+      const target = replace ? String(begin.replaceAssetId ?? '') : '';
+      if (replace && !target) {
+        // a server that does not know replacing ignores the field: it would add a second asset
+        if (begin.mode === 'multipart') multipart = { uploadId: String(begin.uploadId ?? ''), s3Key: String(begin.s3Key ?? '') };
+        throw new BridgeError('PRECONDITION_FAILED', 'This PanelWave server cannot replace the file of an asset yet. Nothing was uploaded.');
+      }
 
+      if (replace && begin.mode === 'exists') {
+        const version = Number(begin.version);
+        if (begin.current !== true) {
+          throw new BridgeError('CONFLICT', `${filename} is version ${version} of this asset already. Put it in use with pw_assets_use_version { assetId: "${target}", version: ${version} }.`);
+        }
+        Object.assign(row, { ok: true, status: 'exists', assetId: target, version, deduplicated: true });
+        opts.onReplaced?.(beginText);
+        account(file.size, `${filename}: in use already`);
+        return row;
+      }
       if (begin.mode === 'exists') {
         if (!opts.skipDuplicates) throw new BridgeError('CONFLICT', `${filename} is already in the library (asset ${String(begin.assetId)}); skipDuplicates is false.`);
         Object.assign(row, { ok: true, status: 'exists', assetId: String(begin.assetId), deduplicated: true });
@@ -321,7 +368,7 @@ export async function uploadBatch(opts: UploadOptions): Promise<UploadRow[]> {
           async (attempt, lastStatus) => {
             if (attempt > 1 && lastStatus === 403) {
               // the presigned URL expired or was refused — ask for a fresh one
-              const again = await remoteData(opts.callRemote, 'pw_assets_begin_upload', { workId: opts.workId, filename, mimeType, sizeBytes: file.size, sha256, kind }, opts.signal);
+              const again = await remoteData(opts.callRemote, 'pw_assets_begin_upload', beginArgs, opts.signal);
               if (again.mode !== 'single') throw new BridgeError('CONFLICT', `${filename}: the server changed the upload mode to ${String(again.mode)}; run the tool again.`);
               s3Key = String(again.s3Key ?? '');
               current = { url: String(again.uploadUrl ?? ''), headers: (again.headers as Record<string, string>) ?? { 'Content-Type': mimeType } };
@@ -361,7 +408,7 @@ export async function uploadBatch(opts: UploadOptions): Promise<UploadRow[]> {
         throw new BridgeError('INTERNAL', `Unknown upload mode ${String(begin.mode)} for ${filename}.`);
       }
 
-      const complete = await remoteData(
+      const { data: complete, text: completeText } = await remoteAnswer(
         opts.callRemote,
         'pw_assets_complete_upload',
         {
@@ -375,6 +422,7 @@ export async function uploadBatch(opts: UploadOptions): Promise<UploadRow[]> {
           ...(row.width && row.height ? { width: row.width, height: row.height } : {}),
           ...(opts.folderId ? { folderId: opts.folderId } : {}),
           ...(opts.tags?.length ? { tags: opts.tags } : {}),
+          ...(replace ? { replaceAssetId: target, ...(replace.note !== undefined ? { note: replace.note } : {}), ...(replace.refit ? { refit: replace.refit } : {}) } : {}),
           ...(multipart && parts ? { multipart: { uploadId: multipart.uploadId, parts } } : {}),
         },
         opts.signal,
@@ -384,6 +432,12 @@ export async function uploadBatch(opts: UploadOptions): Promise<UploadRow[]> {
       row.deduplicated = complete.deduplicated === true;
       row.status = row.deduplicated ? 'exists' : 'uploaded';
       row.processing = complete.processing === true;
+      if (replace) {
+        row.version = Number(complete.version);
+        if (complete.affected !== undefined) row.affected = complete.affected;
+        if (complete.refitPending === true) row.refitPending = true;
+        opts.onReplaced?.(completeText);
+      }
       row.ok = true;
       // the asset's own warnings replace the provisional ones from begin (same facts, final state)
       const finalWarnings = (complete.warnings as string[] | undefined) ?? [];
@@ -485,9 +539,23 @@ const uploadInput = z
       .default(true)
       .describe('Files whose bytes are already in the library (or twice in this batch) are not uploaded again; their row reports the existing assetId. false = report them as CONFLICT instead.'),
     concurrency: z.number().int().min(1).max(6).default(3).describe('Files uploaded in parallel.'),
+    replaceAssetId: z
+      .string()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe('For one file in paths: the asset it is a new version of (asset id, friendly id or file name). The asset stays the same; wherever it is used, the new file shows, and the file before is kept as a version. Leave it out for a different picture.'),
+    note: z.string().max(500).optional().describe('With replaceAssetId: a note for the version list, e.g. "brighter sky".'),
+    refit: z
+      .enum(['keep-frames', 'fit-frames', 'none'])
+      .optional()
+      .describe('With replaceAssetId, when the new picture has other proportions: keep-frames (default) keeps every frame on the pages and covers it with the picture; fit-frames gives the frames the shape of the picture; none changes no layout.'),
   })
   .refine((a) => a.folder || a.paths?.length, { message: 'Pass folder or paths.', path: ['folder'] })
-  .refine((a) => !(a.folderName && a.folderId), { message: 'Pass folderName or folderId, not both.', path: ['folderId'] });
+  .refine((a) => !(a.folderName && a.folderId), { message: 'Pass folderName or folderId, not both.', path: ['folderId'] })
+  .refine((a) => !a.replaceAssetId || (!a.folder && a.paths?.length === 1), { message: 'Replacing takes one file: pass it in paths, without folder.', path: ['replaceAssetId'] })
+  .refine((a) => !a.replaceAssetId || (!a.folderName && !a.folderId && !a.tags), { message: 'A replaced asset keeps its folders and tags: leave folderName, folderId and tags out.', path: ['replaceAssetId'] })
+  .refine((a) => !!a.replaceAssetId || (a.note === undefined && !a.refit), { message: 'note and refit belong to a replacement: pass replaceAssetId too.', path: ['replaceAssetId'] });
 
 const zRow = z.object({
   path: z.string(),
@@ -505,6 +573,9 @@ const zRow = z.object({
   mode: z.enum(['single', 'multipart']).optional(),
   attempts: z.number().int().optional(),
   processing: z.boolean().optional(),
+  version: z.number().int().optional().describe('With replaceAssetId: the version of the asset this file is now.'),
+  affected: z.unknown().optional().describe('With replaceAssetId: the panels whose layout followed (changed) and what to look at there (check).'),
+  refitPending: z.boolean().optional().describe('With replaceAssetId: the layout follows once the server has measured the file.'),
   warnings: z.array(z.string()),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
 });
@@ -526,7 +597,7 @@ export const uploadFiles = defineLocalTool({
   name: 'pw_local_upload_files',
   title: 'Upload local files to PanelWave',
   description:
-    'Upload images, videos, audio or fonts from this computer into a work’s asset library — a whole folder (optionally filtered by glob) or a list of paths. Each file is hashed (sha-256) so content already in the library is reused instead of uploaded again; image dimensions are read locally (EXIF orientation applied). Files ≥ 10 MB go up in 5 MiB parts with retries. Optionally files everything into an asset folder (folderName is created when missing). Re-running after a failure resumes: finished files are recognised and skipped. Afterwards attach artwork with pw_panels_attach_artwork (by file name).',
+    'Upload images, videos, audio or fonts from this computer into a work’s asset library — a whole folder (optionally filtered by glob) or a list of paths. Each file is hashed (sha-256) so content already in the library is reused instead of uploaded again; image dimensions are read locally (EXIF orientation applied). Files ≥ 10 MB go up in 5 MiB parts with retries. Optionally files everything into an asset folder (folderName is created when missing). Re-running after a failure resumes: finished files are recognised and skipped. Afterwards attach artwork with pw_panels_attach_artwork (by file name). For a new take of artwork that is in the work already, pass that one file with replaceAssetId: it becomes the next version of the asset and shows in every panel that uses it, so nothing has to be attached again.',
   input: uploadInput,
   output: uploadOutput,
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -576,12 +647,14 @@ export const uploadFiles = defineLocalTool({
     }
 
     let lastSent = 0;
+    let replaced = '';
     const rows = await uploadBatch({
       workId: args.workId,
       files,
       callRemote: ctx.callRemote,
       folderId,
       tags: args.tags,
+      ...(args.replaceAssetId ? { replace: { assetId: args.replaceAssetId, note: args.note, refit: args.refit }, onReplaced: (text: string) => void (replaced = text) } : {}),
       skipDuplicates: args.skipDuplicates,
       concurrency: args.concurrency,
       signal: ctx.signal,
@@ -609,19 +682,22 @@ export const uploadFiles = defineLocalTool({
     const failed = rows.filter((r) => !r.ok).length;
     const totalBytes = files.reduce((n, f) => n + f.size, 0);
     const durationMs = Date.now() - started;
+    const took = `${formatBytes(totalBytes)} in ${(durationMs / 1000).toFixed(1)} s`;
     const lines = rows.slice(0, 200).map((r) =>
       r.ok
         ? `- ${r.filename} → ${r.assetId}${r.status === 'exists' ? ' (already in the library)' : ''}${r.width ? ` ${r.width}×${r.height}` : ''}`
         : `- ${r.filename}: ${r.status === 'cancelled' ? 'cancelled' : `${r.error?.code}: ${r.error?.message}`}`,
     );
-    const text = [
-      `${uploaded} uploaded, ${existing} already in the library, ${failed} failed — ${rows.length} file${rows.length === 1 ? '' : 's'}, ${formatBytes(totalBytes)} in ${(durationMs / 1000).toFixed(1)} s${folderId ? `, filed into folder ${args.folderName ?? folderId}` : ''}.`,
+    const summary = [
+      `${uploaded} uploaded, ${existing} already in the library, ${failed} failed — ${rows.length} file${rows.length === 1 ? '' : 's'}, ${took}${folderId ? `, filed into folder ${args.folderName ?? folderId}` : ''}.`,
       ...lines,
       ...(rows.length > lines.length ? [`… and ${rows.length - lines.length} more.`] : []),
       ...warnings,
-      ...(failed ? ['Run the tool again to retry the failed files — finished ones are skipped.'] : []),
+      ...(failed && !args.replaceAssetId ? ['Run the tool again to retry the failed files — finished ones are skipped.'] : []),
       ...(uploaded || existing ? ['Next: pw_panels_attach_artwork attaches the images to panels by file name.'] : []),
-    ].join('\n');
+    ];
+    // a replacement: what the server says about the new version, the panels and the layout
+    const text = (replaced ? [replaced, `${rows[0].filename}: ${rows[0].status === 'uploaded' ? `uploaded, ${took}` : 'nothing uploaded'}.`] : summary).join('\n');
 
     return {
       text,
