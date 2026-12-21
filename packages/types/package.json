@@ -1,6 +1,6 @@
 {
   "name": "@panelwave/types",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "description": "Full TypeScript interfaces for the PanelWave JSON manifest format",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
