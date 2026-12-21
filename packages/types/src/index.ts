@@ -755,6 +755,8 @@ export interface TypographySettings {
   balloon_config?: BalloonConfig;
   /** The work's panel border; `Panel.border` overrides it per field. Without it players use the format default (1.14.0+). */
   panel_border_style?: PanelBorder;
+  /** How the work's reading arrows look (schema 1.23+): {@link Page.readingArrows} on every page share one look. */
+  reading_arrow_style?: ReadingArrowStyle;
   gutter_width?: number;
   /**
    * Named reusable text style presets (schema 1.3+), referenced by
@@ -1115,11 +1117,52 @@ export interface PageTransitions {
   out?: Transition;
 }
 
+/**
+ * An arrow that leads from one panel of a page to the next (schema 1.23+),
+ * for layouts where the order is unclear. Drawn only where a whole page is
+ * shown (page view, print). The target is not stored: it is the panel that
+ * follows `from` in the page's `readingOrder` (the placements' order when the
+ * page has none). An entry whose panel is not placed on the page, or that has
+ * no following panel, is ignored; of two entries with the same `from` the
+ * first counts. On a branching page an arrow never shows a path the reader has
+ * not chosen.
+ */
+export interface ReadingArrow {
+  /** The panel the arrow leaves. */
+  from: Identifier;
+  /** [dx, dy] from the automatic place, as fractions of the page width and height (−1…1). Default [0, 0]. */
+  offset?: [number, number];
+  /** Direction in degrees clockwise from "to the right" (−180…180: 90 down, −90 up). Absent: towards the next panel. */
+  angle?: number;
+  /** Factor on the work's arrow size (0.5–3). Default 1. */
+  scale?: number;
+  [key: `x-${string}`]: unknown;
+}
+
+/** The look shared by all reading arrows of a work (schema 1.23+). Every field is optional. */
+export interface ReadingArrowStyle {
+  /** Default `arrow` (a shaft with a head); `chevron` is an angle bracket, `triangle` a solid pointer. */
+  shape?: 'arrow' | 'chevron' | 'triangle';
+  /** Default `clean`; `hand-drawn` wobbles like a pen line, seeded by the arrow's `from` id. */
+  line?: 'clean' | 'hand-drawn';
+  /** Length as a percentage of the page's shorter side (1–10). Default 3.5. */
+  size?: number;
+  /** Fill colour. Default #ffffff. */
+  color?: ColorHex;
+  /** Outline colour. Default #000000. */
+  outlineColor?: ColorHex;
+  /** Outline width in px of the page's format frame (0–10), outside the fill. Default 2; 0 = none. */
+  outlineWidth?: number;
+  [key: `x-${string}`]: unknown;
+}
+
 export interface Page {
   id: Identifier;
   title?: LocalizedString;
   layout: PageLayout;
   readingOrder?: Identifier[];
+  /** Arrows that lead from a panel to the next one, at most 100 (schema 1.23+). */
+  readingArrows?: ReadingArrow[];
   visual?: PageVisual;
   transitions?: PageTransitions;
 }
