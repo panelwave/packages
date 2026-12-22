@@ -1,7 +1,7 @@
 {
    "$schema":"https://json-schema.org/draft/2020-12/schema",
    "$id":"https://panelwave.org/schema/1.0/panelwave.schema.json",
-   "title":"PanelWave Manifest 1.23.0",
+   "title":"PanelWave Manifest 1.24.0",
    "type":"object",
    "additionalProperties":false,
    "required":[
@@ -58,6 +58,9 @@
             "$ref":"#/$defs/Source"
          },
          "uniqueItems":true
+      },
+      "closing":{
+         "$ref":"#/$defs/Closing"
       }
    },
    "patternProperties":{
@@ -6784,13 +6787,381 @@
                      "widgetPlay",
                      "widgetOpen",
                      "footnoteOpen",
-                     "view_change"
+                     "view_change",
+                     "closing_view",
+                     "closing_action"
                   ]
                },
                "uniqueItems":true
             },
             "endpoint":{
                "$ref":"#/$defs/Uri"
+            }
+         }
+      },
+      "ClosingHttpsUri":{
+         "title":"Closing Page Address",
+         "type":"string",
+         "format":"uri",
+         "pattern":"^https://",
+         "maxLength":2000,
+         "description":"An https address opened from the closing page (schema 1.24+). Players open it in a new tab and refuse any other scheme."
+      },
+      "ClosingFeedbackUri":{
+         "title":"Closing Page Feedback Address",
+         "type":"string",
+         "format":"uri",
+         "pattern":"^(https://|mailto:)",
+         "maxLength":2000,
+         "description":"An https address or a mailto: address for feedback (schema 1.24+)."
+      },
+      "Closing":{
+         "title":"Closing Page",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"A page from the creator after the last panel of the work (schema 1.24+): a thank-you, a call to support the work, share buttons, a newsletter invitation, a way to send feedback, links, and an invitation to build a work with PanelWave. It is not a panel: no graph node, no stored page, no page number, not counted in progress. Players show it once, when the reader goes on from the last panel, in page view, panel view and the vertical scroll view; not in stage mode and not at the end of a chapter embed that ends before the work does. SECTIONS appear in a fixed order: message (headline, body), support, share, newsletter, feedback, links, madeWith. A section that is absent is off; madeWith is the exception and shows unless madeWith.show is false. A closing block that is absent, empty or holds nothing but madeWith: the work ends without a closing page. TEXTS are plain text with line breaks (no HTML, no markdown); addresses are fields of their own. Print and ebook exports may append a static version of this page with a QR code to the work's public address. Players before 1.24 ignore it.",
+         "properties":{
+            "headline":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"The page's headline, e.g. 'Did you enjoy it?'. At most 120 characters per locale."
+            },
+            "body":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"The creator's message below the headline. At most 1,200 characters per locale."
+            },
+            "support":{
+               "$ref":"#/$defs/ClosingSupport"
+            },
+            "share":{
+               "$ref":"#/$defs/ClosingShare"
+            },
+            "newsletter":{
+               "$ref":"#/$defs/ClosingNewsletter"
+            },
+            "feedback":{
+               "$ref":"#/$defs/ClosingFeedback"
+            },
+            "links":{
+               "type":"array",
+               "maxItems":4,
+               "items":{
+                  "$ref":"#/$defs/ClosingLink"
+               },
+               "description":"Further links of the creator (their website, a shop, the next work), shown as buttons in this order."
+            },
+            "madeWith":{
+               "$ref":"#/$defs/ClosingMadeWith"
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ClosingSupport":{
+         "title":"Closing Page: Support",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"A call to support the work with a payment (schema 1.24+). MODE link: the button opens the creator's own payment page (`url`, or a step's own `url`); the player never handles money. MODE checkout: the reader picks an amount on the closing page and the player hands it to the host (`closingAction` with action 'support'); a player whose host does not handle checkout falls back to distribution.checkout.url, then to `url`, and with neither shows the texts without a button. AMOUNTS are in major units of `currency` (4.99 = 4.99 EUR). Text limits: section texts at most 400 characters per locale.",
+         "properties":{
+            "mode":{
+               "type":"string",
+               "enum":["link", "checkout"],
+               "default":"link"
+            },
+            "url":{
+               "$ref":"#/$defs/ClosingHttpsUri",
+               "description":"The creator's payment page (a Stripe Payment Link, PayPal, Ko-fi, Steady, Patreon …). Used by steps without a url of their own."
+            },
+            "headline":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "body":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "button":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"Label of the support button. Absent: the player's own label ('Support')."
+            },
+            "note":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"Small print below the button, e.g. how the payment is taken and how perks are delivered."
+            },
+            "currency":{
+               "type":"string",
+               "pattern":"^[A-Z]{3}$",
+               "description":"ISO 4217 currency of all amounts in this section."
+            },
+            "amounts":{
+               "type":"array",
+               "maxItems":6,
+               "uniqueItems":true,
+               "items":{
+                  "type":"number",
+                  "exclusiveMinimum":0
+               },
+               "description":"Suggested amounts, offered as chips in checkout mode."
+            },
+            "suggested":{
+               "type":"number",
+               "exclusiveMinimum":0,
+               "description":"The amount pre-selected in checkout mode. Between min and max."
+            },
+            "min":{
+               "type":"number",
+               "exclusiveMinimum":0,
+               "description":"Smallest amount accepted in checkout mode."
+            },
+            "max":{
+               "type":"number",
+               "exclusiveMinimum":0,
+               "description":"Largest amount accepted in checkout mode."
+            },
+            "tiers":{
+               "type":"array",
+               "maxItems":4,
+               "items":{
+                  "$ref":"#/$defs/ClosingTier"
+               },
+               "description":"Steps by amount, in ascending order of `from`, one step per `from`. A step applies from its amount on (amount >= from); a supporter gets the perks of every step they reach."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ClosingTier":{
+         "title":"Closing Page: Support Step",
+         "type":"object",
+         "additionalProperties":false,
+         "required":[
+            "from"
+         ],
+         "description":"One step of the support section (schema 1.24+): what a supporter gets from an amount on. from 0 = any amount.",
+         "properties":{
+            "from":{
+               "type":"number",
+               "minimum":0,
+               "description":"The amount from which this step applies, in the support section's currency. 0 = any amount."
+            },
+            "title":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"E.g. 'Any amount', 'From €6'. Absent: players build it from `from` and the currency."
+            },
+            "url":{
+               "$ref":"#/$defs/ClosingHttpsUri",
+               "description":"Link mode only: a payment page of its own for this step (for creators who make one fixed-price link per step). Absent: the step uses support.url."
+            },
+            "perks":{
+               "type":"array",
+               "maxItems":6,
+               "items":{
+                  "$ref":"#/$defs/ClosingPerk"
+               }
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ClosingPerk":{
+         "title":"Closing Page: Perk",
+         "type":"object",
+         "additionalProperties":false,
+         "required":[
+            "text"
+         ],
+         "description":"Something a supporter gets (schema 1.24+). A perk may be announced while it is still in production.",
+         "properties":{
+            "text":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "state":{
+               "type":"string",
+               "enum":["available", "in_production"],
+               "default":"available",
+               "description":"in_production: players mark the perk as not yet available and show `expected`."
+            },
+            "expected":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"When a perk in production is expected, as text (e.g. 'Spring 2027')."
+            },
+            "productId":{
+               "$ref":"#/$defs/Identifier",
+               "description":"Checkout mode: the entry of paywall.products a supporter of this step is granted. Link mode ignores it."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ClosingShare":{
+         "title":"Closing Page: Share",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"Share buttons (schema 1.24+). The shared address is the host's share address, else distribution.canonical, else the page address without position, with the reader's language added as ?lang=.",
+         "properties":{
+            "headline":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "text":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"The text shared with the address. Absent: the work's title."
+            },
+            "targets":{
+               "type":"array",
+               "uniqueItems":true,
+               "minItems":1,
+               "items":{
+                  "type":"string",
+                  "enum":["twitter", "facebook", "reddit", "email", "copy", "qr", "native"]
+               },
+               "description":"Which share buttons to show, in the player's order. native = the device's share sheet, shown only where the browser offers one. Absent: all."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ClosingNewsletter":{
+         "title":"Closing Page: Newsletter",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"A newsletter invitation (schema 1.24+). MODE link: a button to the signup page `url`. MODE form: an e-mail field on the closing page, sent to the host (`closingAction` with action 'newsletter'), which runs a double opt-in; only when the host says it handles it, else the section falls back to `url` or is not shown. A form shows `consent` and a link to `privacyUrl` above its button; nothing is pre-ticked.",
+         "properties":{
+            "mode":{
+               "type":"string",
+               "enum":["link", "form"],
+               "default":"link"
+            },
+            "url":{
+               "$ref":"#/$defs/ClosingHttpsUri"
+            },
+            "headline":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "body":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "button":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "consent":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"Form mode: the consent text that names who sends the newsletter."
+            },
+            "privacyUrl":{
+               "$ref":"#/$defs/ClosingHttpsUri",
+               "description":"Form mode: the privacy policy of the newsletter's sender."
+            }
+         },
+         "if":{
+            "properties":{
+               "mode":{
+                  "const":"form"
+               }
+            },
+            "required":[
+               "mode"
+            ]
+         },
+         "then":{
+            "required":[
+               "consent",
+               "privacyUrl"
+            ]
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ClosingFeedback":{
+         "title":"Closing Page: Feedback",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"A way to send the creator feedback (schema 1.24+). MODE link: a button to `url` (https or mailto). MODE form: a rating and a text on the closing page, sent to the host (`closingAction` with action 'feedback'); only when the host says it handles it, else the section falls back to `url` or is not shown. Feedback is private to the work's team.",
+         "properties":{
+            "mode":{
+               "type":"string",
+               "enum":["link", "form"],
+               "default":"link"
+            },
+            "url":{
+               "$ref":"#/$defs/ClosingFeedbackUri"
+            },
+            "headline":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "body":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "button":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "rating":{
+               "type":"string",
+               "enum":["none", "stars"],
+               "default":"stars",
+               "description":"Form mode: stars = 1 to 5 stars above the text field."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ClosingLink":{
+         "title":"Closing Page: Link",
+         "type":"object",
+         "additionalProperties":false,
+         "required":[
+            "label",
+            "url"
+         ],
+         "properties":{
+            "label":{
+               "$ref":"#/$defs/LocalizedString"
+            },
+            "url":{
+               "$ref":"#/$defs/ClosingHttpsUri"
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
+            }
+         }
+      },
+      "ClosingMadeWith":{
+         "title":"Closing Page: Made with PanelWave",
+         "type":"object",
+         "additionalProperties":false,
+         "description":"The last section (schema 1.24+): an invitation to build a work like this one, with a button to panelwave.org. Shown unless `show` is false. The address is the player's own, not a manifest field.",
+         "properties":{
+            "show":{
+               "type":"boolean",
+               "default":true
+            },
+            "text":{
+               "$ref":"#/$defs/LocalizedString",
+               "description":"The creator's own sentence. Absent: the player's sentence in the reader's language ('Want to build a work like this? See panelwave.org.'). At most 200 characters per locale."
+            }
+         },
+         "patternProperties":{
+            "^x-":{
+
             }
          }
       },
