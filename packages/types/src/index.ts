@@ -2282,7 +2282,11 @@ export type TrackingEvent =
   /** Since 1.10.0: a video modal or iframe widget was shown. */
   | 'widgetOpen'
   /** Since 1.17.0: a reader opened a panel footnote. */
-  | 'footnoteOpen';
+  | 'footnoteOpen'
+  /** Since 1.24.0: the closing page was shown (once per session). */
+  | 'closing_view'
+  /** Since 1.24.0: the reader used the closing page (payload `{ action, target?, tierFrom? }`). */
+  | 'closing_action';
 
 export interface TrackingConsent {
   required?: boolean;
@@ -2294,6 +2298,136 @@ export interface Tracking {
   consent?: TrackingConsent;
   eventWhitelist?: TrackingEvent[];
   endpoint?: Uri;
+}
+
+// ---------------------------------------------------------------------------
+// Closing page (schema 1.24+)
+// ---------------------------------------------------------------------------
+
+/** An `https://` address opened from the closing page. Players refuse other schemes. */
+export type ClosingHttpsUri = string;
+/** An `https://` or `mailto:` address for feedback. */
+export type ClosingFeedbackUri = string;
+
+/** Share buttons of the closing page, the same set as the player's share modal. `native` = the device's share sheet. */
+export type ClosingShareTarget = 'twitter' | 'facebook' | 'reddit' | 'email' | 'copy' | 'qr' | 'native';
+
+/** Something a supporter gets; may be announced while still in production. */
+export interface ClosingPerk {
+  text: LocalizedString;
+  /** Default `available`; `in_production` shows `expected`. */
+  state?: 'available' | 'in_production';
+  /** When a perk in production is expected, as text (e.g. "Spring 2027"). */
+  expected?: LocalizedString;
+  /** Checkout mode: the `paywall.products` entry granted. Link mode ignores it. */
+  productId?: Identifier;
+  [key: `x-${string}`]: unknown;
+}
+
+/** One support step: what a supporter gets from an amount on (`from` 0 = any amount). */
+export interface ClosingTier {
+  from: number;
+  title?: LocalizedString;
+  /** Link mode only: a payment page of its own for this step; absent = `ClosingSupport.url`. */
+  url?: ClosingHttpsUri;
+  /** At most 6. */
+  perks?: ClosingPerk[];
+  [key: `x-${string}`]: unknown;
+}
+
+/**
+ * A call to support the work with a payment. `link`: the button opens the
+ * creator's own payment page. `checkout`: the reader picks an amount and the
+ * player hands it to the host. Amounts in major units of `currency`.
+ */
+export interface ClosingSupport {
+  /** Default `link`. */
+  mode?: 'link' | 'checkout';
+  url?: ClosingHttpsUri;
+  headline?: LocalizedString;
+  body?: LocalizedString;
+  button?: LocalizedString;
+  note?: LocalizedString;
+  /** ISO 4217, upper case. */
+  currency?: string;
+  /** Suggested amounts (checkout mode), at most 6. */
+  amounts?: number[];
+  suggested?: number;
+  min?: number;
+  max?: number;
+  /** Steps ascending by `from`, at most 4. */
+  tiers?: ClosingTier[];
+  [key: `x-${string}`]: unknown;
+}
+
+export interface ClosingShare {
+  headline?: LocalizedString;
+  /** Shared with the address; absent = the work's title. */
+  text?: LocalizedString;
+  /** Absent = all. */
+  targets?: ClosingShareTarget[];
+  [key: `x-${string}`]: unknown;
+}
+
+/** `form` mode requires `consent` and `privacyUrl`; players show a form only when their host handles it. */
+export interface ClosingNewsletter {
+  /** Default `link`. */
+  mode?: 'link' | 'form';
+  url?: ClosingHttpsUri;
+  headline?: LocalizedString;
+  body?: LocalizedString;
+  button?: LocalizedString;
+  consent?: LocalizedString;
+  privacyUrl?: ClosingHttpsUri;
+  [key: `x-${string}`]: unknown;
+}
+
+/** Feedback is private to the work's team. Players show a form only when their host handles it. */
+export interface ClosingFeedback {
+  /** Default `link`. */
+  mode?: 'link' | 'form';
+  url?: ClosingFeedbackUri;
+  headline?: LocalizedString;
+  body?: LocalizedString;
+  button?: LocalizedString;
+  /** Form mode. Default `stars` (1–5). */
+  rating?: 'none' | 'stars';
+  [key: `x-${string}`]: unknown;
+}
+
+export interface ClosingLink {
+  label: LocalizedString;
+  url: ClosingHttpsUri;
+  [key: `x-${string}`]: unknown;
+}
+
+/** The invitation to build a work with PanelWave; shown unless `show` is false. */
+export interface ClosingMadeWith {
+  /** Default true. */
+  show?: boolean;
+  /** The creator's own sentence; absent = the player's sentence in the reader's language. */
+  text?: LocalizedString;
+  [key: `x-${string}`]: unknown;
+}
+
+/**
+ * A page from the creator after the last panel (schema 1.24+). Not a panel: no
+ * graph node, page or page number. Sections in a fixed order: message
+ * (`headline`, `body`) → support → share → newsletter → feedback → links →
+ * madeWith. An absent section is off; `madeWith` shows unless `show` is false.
+ * Absent, empty or only `madeWith`: no closing page. Texts are plain text.
+ */
+export interface Closing {
+  headline?: LocalizedString;
+  body?: LocalizedString;
+  support?: ClosingSupport;
+  share?: ClosingShare;
+  newsletter?: ClosingNewsletter;
+  feedback?: ClosingFeedback;
+  /** At most 4. */
+  links?: ClosingLink[];
+  madeWith?: ClosingMadeWith;
+  [key: `x-${string}`]: unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -2398,6 +2532,8 @@ export interface PanelwaveManifest {
   distribution?: Distribution;
   /** Since schema 1.17: the work's source list, cited from `Panel.footnotes`, in bibliography order. */
   sources?: Source[];
+  /** Since schema 1.24: the page from the creator after the last panel. */
+  closing?: Closing;
   /** Since schema 1.5: translation workflow state (authoring metadata). */
   localization?: Localization;
   /** Extension properties (x-*) */
